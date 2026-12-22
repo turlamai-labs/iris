@@ -53,7 +53,7 @@ bash scripts/check-release-version.sh
 - 采集后端在编译期按平台选用（`platform/current.rkt`），运行时不得再从源码文件加载任何模块：打包后的宿主只有一份编译好的引擎。
 - `racket.exe` 的清单把它声明为“系统 DPI 感知”，进程级再设 DPI 感知会被拒绝；引擎靠线程级 per-monitor 上下文拿到物理坐标，改动 `ensure-dpi-awareness!` 前先在多缩放显示器上验证 `iris monitors`。
 - `windows/`、`macos-host/` 及对应平台后端由对应平台机器独占修改；跨平台待办只走 issue。
-- 宿主只做框选、复制与保存；标注和贴图不在范围内。宿主工程文件名与 exe 名由 Rivet 固定为 `RivetHost`，不要改名（见 issue #7）。
+- 宿主只做框选、复制与保存；标注和贴图不在范围内。宿主工程文件名与 exe 名由 Rivet 固定为 `RivetHost`，不要改名（改法要等 Rivet 支持产品自定义 exe 名）。
 
 ## 当前决策与发版
 
