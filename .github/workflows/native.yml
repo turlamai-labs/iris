@@ -28,6 +28,9 @@ jobs:
       - run: raco pkg install --auto --no-docs 'https://github.com/turlamai/rivet.git#v0.17.0'
       - run: raco rivet doctor
       - run: raco rivet schema check rivet-schema.json
+      # Builds the host once with the full compiler log on display; the
+      # acceptance report below keeps only the first 64 KB of it.
+      - run: raco rivet build
       - run: raco rivet acceptance --json > acceptance-report.json
         shell: bash
       - uses: actions/upload-artifact@v7
