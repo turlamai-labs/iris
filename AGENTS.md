@@ -14,17 +14,21 @@
 | --- | --- | --- | --- |
 | Windows 采集后端 | Racket FFI（user32/gdi32/dwmapi） | `racket/iris/platform/windows.rkt` | 可用 |
 | macOS 采集后端 | Racket FFI（ScreenCaptureKit） | `racket/iris/platform/macos.rkt` | 规划（当前为占位，返回 `unsupported`） |
-| Windows / macOS 桌面宿主（热键框选） | Rivet | `windows/`、`macos-host/` | 规划 |
+| Windows 桌面宿主（热键框选） | Rivet / WinUI 3 | `app/`（后端 RPC）、`windows/`（界面） | 可用（Debug 构建，未发版） |
+| macOS 桌面宿主 | Rivet | `macos-host/` | 规划（需 Mac 机器，见 issue #2） |
 | CLI | Racket | `racket/cli.rkt` | 可用 |
 | agent 入口（MCP） | Racket + mcp-stdio | `racket/mcp.rkt` | 可用 |
 
-核心用例在 `racket/iris/ops.rkt` 的操作表上，CLI 与 MCP 都只是适配层；做法见 `policy.md`「核心能力可被 agent 调用」。
+核心用例在 `racket/iris/ops.rkt` 的操作表上，CLI、MCP 和桌面宿主都只是适配层；做法见 `policy.md`「核心能力可被 agent 调用」。
 
 ## 结构
 
 - `racket/iris/` — 引擎：`geometry.rkt` 矩形运算，`platform.rkt` 适配器接口，`platform/` 各平台后端，`png.rkt` 编码，`ops.rkt` 操作表
 - `racket/cli.rkt`、`racket/mcp.rkt` — 两个入口
 - `racket/tests/` — 用假适配器测操作表，不需要桌面会话
+- `app/backend.rkt` — 桌面宿主的 Racket 后端：一个 `capture-region` RPC，调同一个操作表
+- `windows/` — Windows 宿主：主窗口、全局热键、透明覆盖层拖框、复制到剪贴板；`scripts/make-icon.rkt` 生成 `assets/branding/app.ico`
+- `tests/smoke.rkt` — 宿主后端冒烟：真实截一小块并读回结果
 - `scripts/` — `mcp-smoke.rkt` 真实 MCP 冒烟，`check-release-version.sh` 版本门禁
 - `design/` — 设计契约与静态预览（先于界面实现）
 - `site/` — 产品站 iris.jrtx.site，按 site-kit 骨架；改站点先读 `turlamai/site-kit` 的 README，资产用 `sync.sh` 同步、`check-site.py` 检查
@@ -35,6 +39,9 @@
 ```sh
 raco test racket/tests
 racket scripts/mcp-smoke.rkt      # 需要桌面会话
+raco rivet schema check rivet-schema.json
+raco test tests/                  # Windows：真实截图一次
+raco rivet build                  # Windows：构建宿主
 bash scripts/check-release-version.sh
 ```
 
@@ -42,13 +49,15 @@ bash scripts/check-release-version.sh
 
 - 像素一律物理像素，坐标一律虚拟桌面坐标（主屏左上为原点，允许负值）；每个截图结果都带回实际 bounds、所在显示器和缩放比例。
 - 每个命令只输出一个 JSON 对象；退出码 0/2/3/4/5 分别表示成功、用法、目标、采集/输出/平台、不支持，不得说谎。
-- 新能力先加进操作表（含 summary、输入 schema、permission），再接入 CLI 与 MCP；入口不得绕过操作表直接调平台后端。
+- 新能力先加进操作表（含 summary、输入 schema、permission），再接入 CLI、MCP 与宿主；入口不得绕过操作表直接调平台后端。
+- 采集后端在编译期按平台选用（`platform/current.rkt`），运行时不得再从源码文件加载任何模块：打包后的宿主只有一份编译好的引擎。
+- `racket.exe` 的清单把它声明为“系统 DPI 感知”，进程级再设 DPI 感知会被拒绝；引擎靠线程级 per-monitor 上下文拿到物理坐标，改动 `ensure-dpi-awareness!` 前先在多缩放显示器上验证 `iris monitors`。
 - `windows/`、`macos-host/` 及对应平台后端由对应平台机器独占修改；跨平台待办只走 issue。
-- 第一期不做标注和贴图；热键框选属第二期，先在 `design/` 出契约与预览再实现。
+- 宿主只做框选、复制与保存；标注和贴图不在范围内。宿主工程文件名与 exe 名由 Rivet 固定为 `RivetHost`，不要改名（见 issue #7）。
 
 ## 当前决策与发版
 
-- 当前有效决策：第一期 = 采集核心 + agent 接口，Windows 先行；第二期热键框选见 issue #3，macOS 后端见 issue #2。
+- 当前有效决策：第一期 = 采集核心 + agent 接口，Windows 先行；第二期 Windows 桌面宿主（热键框选）已实现，见 issue #3；macOS 后端见 issue #2。
 - 发版：按 `tlai-product`「发布」执行；本仓触发条件为 `release.yml`（待建，依赖更新签名密钥，见 issue #4）。
 - 详细说明：`docs/OPERATIONS.md`。
 - 公共文档英文默认，中文路径 `*.zh-CN.md` 对等。

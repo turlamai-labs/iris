@@ -6,4 +6,11 @@ dist/
 .build/
 .rivet/
 assets/branding/*.icns
-assets/branding/*.ico
+windows/Generated Files/
+windows/obj/
+windows/IrisHost/
+windows/bin/
+*.user
+build.log
+acceptance-report.json
+acceptance-err.log

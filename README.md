@@ -4,7 +4,7 @@ Agent-friendly screen capture for Windows and macOS. One engine, two thin
 entry points: a CLI and an MCP server. Every capture is a PNG plus the exact
 geometry it was taken from.
 
-- [CLI](#cli) · [MCP](#mcp) · [Build from source](#build-from-source)
+- [CLI](#cli) · [MCP](#mcp) · [Desktop app](#desktop-app-windows) · [Build from source](#build-from-source)
 - [中文说明](README.zh-CN.md)
 
 ## What it does
@@ -101,19 +101,40 @@ with the same `code` as the CLI.
 
 | Platform | Status |
 | --- | --- |
-| Windows 10/11 | Working: monitors, windows, capture. Pure Racket FFI, no compiler needed. |
+| Windows 10/11 | Working: monitors, windows, capture (pure Racket FFI, no compiler needed) and the desktop app with hotkey region capture. |
 | macOS | Planned (ScreenCaptureKit, screen-recording permission). The engine loads a stub today and reports `unsupported`. |
 | Linux | Not planned until the Linux desktop story is stable. |
 
+## Desktop app (Windows)
+
+A small Windows app wraps the same engine for the keyboard: press
+**Ctrl + Alt + A**, drag a rectangle over any monitor, release, then press
+`Enter` (or `C`) to copy the PNG to the clipboard and save it to
+`%TEMP%\iris\capture-<timestamp>.png`; `S` saves only, `Esc` cancels. A size
+badge shows the selection in physical pixels while dragging. The file name
+and geometry match what `iris capture --region` produces for the same
+rectangle. Starting the app a second time with `--capture` opens the
+overlay in the running instance, so the hotkey can be bound by other tools.
+
+Build it on Windows with [Rivet](https://github.com/turlamai/rivet) and
+Visual Studio 2022 (C++ desktop workload, Windows App SDK):
+
+```
+raco pkg install --auto --no-docs https://github.com/turlamai/rivet.git#v0.17.0
+raco rivet build        # output: .rivet/stage/RivetHost.exe
+```
+
 ## Build from source
 
-Requirements: Racket 9.x (CS). No C compiler — the Windows backend is pure
-FFI.
+Requirements: Racket 9.x (CS). No C compiler for the engine — the Windows
+backend is pure FFI. The desktop app additionally needs the Rivet toolchain
+above.
 
 ```
 raco pkg install --auto --no-docs https://github.com/turlamai/mcp-stdio.git
 raco test racket/tests
 racket scripts/mcp-smoke.rkt
+raco test tests/           # Windows: captures a 16 × 16 PNG once
 ```
 
 `racket/tests/` runs against a fake adapter and needs no desktop session.

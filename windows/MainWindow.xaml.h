@@ -1,0 +1,55 @@
+#pragma once
+
+#include "pch.h"
+#include "MainWindow.g.h"
+#include "system_services.hpp"
+#include "winui_window.hpp"
+#include "GeneratedBackend.hpp"
+#include "overlay_window.h"
+
+namespace winrt::IrisHost::implementation {
+
+struct MainWindow : MainWindowT<MainWindow> {
+  MainWindow();
+
+  // Stable HWND access for the global hotkey and the clipboard owner.
+  [[nodiscard]] HWND WindowHandle() { return rivet::system::NativeWindowHandle(*this); }
+
+  // Shows the selection overlay; also the WM_HOTKEY entry point.
+  void StartCapture();
+
+  // A second launch with --capture starts a capture; any other
+  // activation just raises the existing window (done by App).
+  void ReceiveActivationArguments(std::vector<std::wstring> arguments);
+
+  // Thread-safe orderly backend stop shared by window close and OS shutdown.
+  void StopBackendOrderly();
+
+  void Capture_Click(winrt::Windows::Foundation::IInspectable const& sender,
+                     Microsoft::UI::Xaml::RoutedEventArgs const& args);
+  void Folder_Click(winrt::Windows::Foundation::IInspectable const& sender,
+                    Microsoft::UI::Xaml::RoutedEventArgs const& args);
+
+ private:
+  winrt::fire_and_forget InitializeBackendAsync();
+  void OnCaptureDecision(iris::OverlayWindow::Decision decision);
+  void ShowCaptureResult(rivet_app::CaptureResult const& result, bool copy_to_clipboard);
+  std::filesystem::path CaptureFolder() const;
+  void SetReadyUi();
+  void SetErrorUi(std::string const& message);
+  void SetStatus(std::wstring const& message);
+
+  std::shared_ptr<rivet::windows::Backend> backend_;
+  std::unique_ptr<iris::OverlayWindow> overlay_;
+  bool closed_{false};
+  bool hotkey_registered_{false};
+  bool subclass_installed_{false};
+};
+
+}  // namespace winrt::IrisHost::implementation
+
+namespace winrt::IrisHost::factory_implementation {
+
+struct MainWindow : MainWindowT<MainWindow, implementation::MainWindow> {};
+
+}  // namespace winrt::IrisHost::factory_implementation

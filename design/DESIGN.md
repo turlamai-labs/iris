@@ -97,6 +97,19 @@ measured table goes here.
 - **Round 2 — typography and copy:** pending.
 - **Round 3 — states and motion:** pending; `reduced motion` already drops
   the toast transition.
+- **Windows host, first build (2026-12-22):** walked in the real host on a
+  three-monitor desktop (150 %, 150 %, 100 %): hotkey → drag → release →
+  `Enter` wrote a 374 × 190 PNG, put it on the clipboard and reported the
+  path; `Esc` closed the overlay without a file. Where the build differs
+  from the contract above, the build is what ships until a later round:
+  - The scrim is the whole overlay window at 43 % opacity, and the
+    selection is a lighter translucent fill with a 1 px border, not a
+    cut-out with four panes: WinUI 3 windows cannot be transparent per
+    pixel, so a hole is not available.
+  - There is no position badge; only the size badge follows the drag.
+  - There is no toast under the selection: the overlay closes and the main
+    window's status line says what was copied or saved and where.
+  - `Enter` and `C` both copy and save; `S` saves only.
 
 ## Exit conditions for the implementation baseline
 

@@ -3,7 +3,7 @@
 ;; Windows capture adapter over the Win32 API through Racket FFI. No C
 ;; toolchain is needed: user32, gdi32, shcore and dwmapi are system
 ;; libraries. All coordinates are physical pixels on the virtual desktop
-;; because the process is made per-monitor DPI aware before anything else.
+;; because the calling thread is made per-monitor DPI aware first.
 
 (provide make-windows-adapter)
 
@@ -150,23 +150,30 @@
 
 ;; ---- DPI awareness ---------------------------------------------------------
 
-;; Must run before the first window or monitor call: without it Windows
-;; lies about coordinates on scaled displays.
+;; Must run before the first monitor or capture call: without it Windows
+;; reports scaled coordinates for displays whose scale differs from the
+;; system DPI. racket.exe declares system-DPI awareness in its manifest, so
+;; the process-level call is refused; the thread-level context still works
+;; and is what the engine relies on.
 (define dpi-awareness-set? #f)
+
+;; Windows 10 1703+; absent on Windows 7 and 8, where nothing is per-monitor
+;; aware and the coordinates keep their system-DPI meaning.
+(define (optional-obj name type)
+  (get-ffi-obj name user32 type (lambda () #f)))
+(define GetAwarenessFromDpiAwarenessContext
+  (optional-obj 'GetAwarenessFromDpiAwarenessContext (_fun _pointer -> _int)))
+(define GetThreadDpiAwarenessContext
+  (optional-obj 'GetThreadDpiAwarenessContext (_fun -> _pointer)))
+(define SetThreadDpiAwarenessContext
+  (optional-obj 'SetThreadDpiAwarenessContext (_fun _pointer -> _pointer)))
 
 (define (ensure-dpi-awareness!)
   (unless dpi-awareness-set?
     (set! dpi-awareness-set? #t)
-    (define ok?
-      (with-handlers ([exn:fail? (lambda (_) #f)])
-        (define SetProcessDpiAwarenessContext
-          (get-ffi-obj 'SetProcessDpiAwarenessContext user32 (_fun _pointer -> _bool)))
-        (SetProcessDpiAwarenessContext (cast PER-MONITOR-AWARE-V2 _int64 _pointer))))
-    (unless ok?
-      (with-handlers ([exn:fail? void])
-        (define SetProcessDpiAwareness
-          (get-ffi-obj 'SetProcessDpiAwareness shcore (_fun _int -> _int)))
-        (SetProcessDpiAwareness 2)))))
+    (when SetThreadDpiAwarenessContext
+      (unless (= 2 (GetAwarenessFromDpiAwarenessContext (GetThreadDpiAwarenessContext)))
+        (SetThreadDpiAwarenessContext (cast PER-MONITOR-AWARE-V2 _int64 _pointer))))))
 
 (define (monitor-dpi hmon)
   (or (with-handlers ([exn:fail? (lambda (_) #f)])

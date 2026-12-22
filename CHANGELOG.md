@@ -19,6 +19,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 - Operation table in `racket/iris/ops.rkt`: every operation carries a
   summary, an input schema and a permission (`observe` or `capture`); the
   CLI and MCP are thin adapters over it.
+- Windows desktop app (Rivet / WinUI 3): global hotkey `Ctrl + Alt + A`,
+  a translucent always-on-top overlay across every monitor, drag to select
+  with a physical-pixel size badge, then `Enter`/`C` to copy the PNG to the
+  clipboard and save it, `S` to save only, `Esc` to cancel. A second launch
+  with `--capture` opens the overlay in the running instance. The app calls
+  the same `capture` operation through one Rivet RPC (`app/backend.rkt`).
+
+### Fixed
+
+- `monitors` and every capture now report physical pixels for displays whose
+  scale differs from the system DPI. `racket.exe` is system-DPI aware, so
+  the earlier process-level call was refused and a 100 % monitor next to a
+  150 % one was reported 1.5× too large; the engine now switches the calling
+  thread to per-monitor awareness instead.
 
 ## [0.0.0]
 
