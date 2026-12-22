@@ -1,0 +1,9 @@
+compiled/
+*.zo
+*.dep
+*.so
+dist/
+.build/
+.rivet/
+assets/branding/*.icns
+assets/branding/*.ico

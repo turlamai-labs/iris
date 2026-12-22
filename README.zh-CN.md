@@ -1,0 +1,104 @@
+# Iris（中文说明）
+
+面向人和 agent 的截图工具，支持 Windows 和 macOS。一个引擎，两个薄入口：命令行和 MCP 服务器。每张截图都是 PNG，附带截图时用的精确几何信息。
+
+- [命令行](#命令行) · [MCP](#mcp) · [从源码构建](#从源码构建)
+- [English](README.md)
+
+## 它做什么
+
+Iris 回答三个问题：*有哪些屏幕*，*有哪些窗口*，*把那块矩形给我存成 PNG*。
+
+- **显示器** — id、物理像素边界和工作区（虚拟桌面坐标，允许负坐标）、缩放比例、是否主屏。
+- **窗口** — 顶层窗口的标题、进程名、id、边界和最小化状态。
+- **截图** — 按窗口（id 或标题）、显示器（id 或序号）、区域 `{x, y, width, height}`，或整个桌面。返回 PNG 路径，以及精确边界、所在显示器、缩放比例、截图方式和耗时。
+
+像素一律是**物理像素**，坐标一律是**虚拟桌面坐标**，以主屏左上角为原点。区域超出桌面时会被裁回桌面范围，并在结果里标 `clipped: true`。
+
+被其他窗口挡住的窗口按它自己的样子截（`PrintWindow`）；如果这样截出来是空的，就退回截屏幕上实际看到的内容，并标 `method: "screen"` 让调用方知道。最小化的窗口报错（`window-minimized`），不会悄悄给一张错图。
+
+## 命令行
+
+每个命令在标准输出上只打印一个 JSON 对象。
+
+```
+racket racket/cli.rkt monitors
+racket racket/cli.rkt windows [--title 子串]
+racket racket/cli.rkt capture [--window ID | --title 子串 | --monitor ID | --region X,Y,W,H] [--out 文件]
+racket racket/cli.rkt operations [--schema]
+racket racket/cli.rkt version
+```
+
+示例：
+
+```
+$ racket racket/cli.rkt capture --title "notes.md" --out C:\tmp\notes.png
+{"ok":true,"path":"C:\\tmp\\notes.png","width":800,"height":600,
+ "bounds":{"x":100,"y":100,"width":800,"height":600},
+ "monitor":"\\\\.\\DISPLAY1","scale":1.5,"method":"print-window",
+ "source":{"kind":"window","id":101,"title":"notes.md - Editor"},
+ "elapsedMs":412}
+```
+
+`--monitor` 可以是显示器 id，也可以是 `monitors` 列表里的序号。不带 `--out` 时，PNG 存到 `%TEMP%\iris\capture-<时间戳>.png`（macOS 是 `$TMPDIR`）。`--out` 是目录时自动生成文件名。
+
+### 退出码
+
+| 码 | 含义 |
+| --- | --- |
+| 0 | 成功 |
+| 2 | 用法或参数错误（`invalid-argument`、`unknown-operation`） |
+| 3 | 目标问题（`target-not-found`、`ambiguous-target`、`window-minimized`、`invalid-region`） |
+| 4 | 截图、输出或平台失败（`capture-failed`、`output-failed`、`platform-failed`） |
+| 5 | 当前平台不支持（`unsupported`） |
+
+错误带 `code`，有用时带 `details`（例如标题匹配到多个窗口时列出候选窗口）。
+
+## MCP
+
+`racket/mcp.rkt` 是基于家族库 `mcp-stdio` 的 stdio MCP 服务器，把同样三个操作暴露为工具：
+
+| 工具 | 对应操作 |
+| --- | --- |
+| `iris_monitors` | `monitors` |
+| `iris_windows` | `windows`（可选 `title` 过滤） |
+| `iris_capture` | `capture`（`window`、`title`、`monitor`、`region`、`out`） |
+
+客户端配置示例（Claude Desktop 或任何 stdio MCP 客户端）：
+
+```json
+{
+  "mcpServers": {
+    "iris": {
+      "command": "racket",
+      "args": ["<iris 路径>/racket/mcp.rkt"]
+    }
+  }
+}
+```
+
+工具结果是 JSON 文本；Iris 错误以 MCP 错误结果返回，`code` 与命令行一致。
+
+## 平台状态
+
+| 平台 | 状态 |
+| --- | --- |
+| Windows 10/11 | 可用：显示器、窗口、截图。纯 Racket FFI，不需要 C 编译器。 |
+| macOS | 规划中（ScreenCaptureKit，需要屏幕录制权限）。引擎目前加载的是占位实现，返回 `unsupported`。 |
+| Linux | 等 Linux 桌面成熟后再做。 |
+
+## 从源码构建
+
+需要 Racket 9.x（CS）。不需要 C 编译器——Windows 后端是纯 FFI。
+
+```
+raco pkg install --auto --no-docs https://github.com/turlamai/mcp-stdio.git
+raco test racket/
+racket scripts/mcp-smoke.rkt
+```
+
+`racket/tests/` 跑的是假适配器，不需要桌面会话。`scripts/mcp-smoke.rkt` 用进程内管道驱动真实的 MCP 服务器。
+
+## 许可证
+
+AGPL-3.0-or-later，见 [LICENSE](LICENSE)。
