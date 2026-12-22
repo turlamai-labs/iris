@@ -43,7 +43,7 @@ jobs:
       - name: Compile entry points
         run: raco make racket/cli.rkt racket/mcp.rkt
       - name: Operation table against the fake adapter (no desktop needed)
-        run: raco test racket/
+        run: raco test racket/tests
       - name: CLI identity (version, help, bad usage exit code)
         shell: bash
         run: |

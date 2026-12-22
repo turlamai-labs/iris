@@ -93,7 +93,7 @@ $ racket racket/cli.rkt capture --title "notes.md" --out C:\tmp\notes.png
 
 ```
 raco pkg install --auto --no-docs https://github.com/turlamai/mcp-stdio.git
-raco test racket/
+raco test racket/tests
 racket scripts/mcp-smoke.rkt
 ```
 

@@ -32,7 +32,7 @@
 ## 完成门禁
 
 ```sh
-raco test racket/
+raco test racket/tests
 racket scripts/mcp-smoke.rkt      # 需要桌面会话
 bash scripts/check-release-version.sh
 ```
