@@ -158,19 +158,18 @@
     [(operations)
       (unless (or (null? rest) (equal? rest '("--schema")))
         (fail-usage "operations takes no options except --schema"))
-     (with-handlers ([exn:fail:iris? fail-op])
-       (define adp (adapter-or-fail))
-       (define with-schema? (member "--schema" rest))
-       (define rows
-         (for/list ([o (in-list (operations adp))])
-           (define row
-             (hasheq 'name (symbol->string (op-name o))
-                     'summary (op-summary o)
-                     'permission (symbol->string (op-permission o))))
-           (if with-schema? (hash-set row 'input (op-input-schema o)) row)))
-       (emit (hasheq 'ok #true
-                     'platform (symbol->string (adapter-id adp))
-                     'operations rows)))]
+     ;; The table is static; listing it never touches the platform backend.
+     (define with-schema? (member "--schema" rest))
+     (define rows
+       (for/list ([o (in-list (operations #f))])
+         (define row
+           (hasheq 'name (symbol->string (op-name o))
+                   'summary (op-summary o)
+                   'permission (symbol->string (op-permission o))))
+         (if with-schema? (hash-set row 'input (op-input-schema o)) row)))
+     (emit (hasheq 'ok #true
+                   'platform (symbol->string (system-type 'os))
+                   'operations rows))]
     [(version)
       (emit (hasheq 'ok #true 'version iris-version 'platform (symbol->string (system-type 'os))))]
     [(help --help -h) (display (usage-text))]

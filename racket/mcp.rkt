@@ -21,10 +21,20 @@
 (provide iris-tools
          serve-iris)
 
+;; An adapter, or a thunk that produces one. The server accepts a thunk so it
+;; can start on a platform without a backend and answer `unsupported` per call
+;; instead of refusing to start.
+(define (adapter-ref adp)
+  (with-handlers ([exn:fail:iris? raise]
+                  [exn:fail?
+                   (lambda (e)
+                     (raise-iris 'platform-failed (exn-message e)))])
+    (if (procedure? adp) (adp) adp)))
+
 ;; Tools are prefixed so an agent running several family servers sees
 ;; which product each tool belongs to.
 (define (iris-tools adp)
-  (for/list ([o (in-list (operations adp))])
+  (for/list ([o (in-list (operations #f))])
     (mcp:tool (format "iris_~a" (op-name o))
               (op-summary o)
               (op-input-schema o)
@@ -33,7 +43,7 @@
                                  (lambda (e)
                                    (mcp:text-result (jsexpr->string (error-object e))
                                                     #:error? #t))])
-                  (as-text (hash-set (run-op adp (op-name o) args) 'ok #true)))))))
+                  (as-text (hash-set (run-op (adapter-ref adp) (op-name o) args) 'ok #true)))))))
 
 (define (as-text j)
   (hasheq 'content (list (hasheq 'type "text" 'text (jsexpr->string j)))))
