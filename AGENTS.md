@@ -27,6 +27,7 @@
 - `racket/tests/` — 用假适配器测操作表，不需要桌面会话
 - `scripts/` — `mcp-smoke.rkt` 真实 MCP 冒烟，`check-release-version.sh` 版本门禁
 - `design/` — 设计契约与静态预览（先于界面实现）
+- `site/` — 产品站 iris.jrtx.site，按 site-kit 骨架；改站点先读 `turlamai/site-kit` 的 README，资产用 `sync.sh` 同步、`check-site.py` 检查
 - `docs/OPERATIONS.md` — 操作、错误码与坐标约定
 
 ## 完成门禁

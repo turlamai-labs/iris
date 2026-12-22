@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<!-- Iris product homepage on the site-kit skeleton (zh canonical, en mirrored). -->
+<html lang="zh-CN" data-kit-id="iris">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Iris — 给人和 agent 用的截图工具</title>
+    <meta name="description" content="Iris 列出显示器和窗口，把窗口、显示器、区域或整个桌面截成 PNG，并返回精确几何。命令行与 MCP 共用一个引擎，Windows 可用，macOS 规划中。">
+    <link rel="canonical" href="https://iris.jrtx.site/">
+    <meta name="theme-color" content="#5B4FC4">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Iris">
+    <meta property="og:title" content="Iris — 给人和 agent 用的截图工具">
+    <meta property="og:description" content="显示器、窗口、区域截图成 PNG，附带精确坐标。命令行与 MCP 共用一个引擎。">
+    <meta property="og:url" content="https://iris.jrtx.site/">
+    <meta name="twitter:card" content="summary">
+
+    <!-- Theme pre-paint: apply before the stylesheet paints, no flash. -->
+    <script>
+        (function () {
+            var t;
+            try { t = localStorage.getItem('iris-theme'); } catch (e) { }
+            if (t !== 'dark' && t !== 'light') {
+                t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            }
+            document.documentElement.dataset.theme = t;
+        })();
+    </script>
+
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%235B4FC4'/%3E%3Crect x='6' y='6' width='12' height='12' fill='none' stroke='white' stroke-width='1.8'/%3E%3Cpath d='M6 6h3M6 6v3M18 6h-3M18 6v3M6 18h3M6 18v-3M18 18h-3M18 18v-3' stroke='white' stroke-width='1.8'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="family.css">
+    <link rel="stylesheet" href="site.css">
+    <link rel="preload" href="fonts/newsreader-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+    <script src="family.js" defer></script>
+</head>
+
+<body>
+    <header class="kit-nav">
+        <div class="kit-container kit-nav-inner">
+            <a class="kit-brand" href="/">
+                <svg class="kit-brand-mark" viewBox="0 0 24 24" fill="var(--kit-accent)"><rect width="24" height="24" rx="6" /><rect x="6" y="6" width="12" height="12" fill="none" stroke="#fff" stroke-width="1.8" /><path d="M6 6h3M6 6v3M18 6h-3M18 6v3M6 18h3M6 18v-3M18 18h-3M18 18v-3" stroke="#fff" stroke-width="1.8" /></svg>
+                <span data-i18n="nav.brand">Iris</span>
+            </a>
+            <nav class="kit-nav-links">
+                <a href="#features" data-i18n="nav.features">能做什么</a>
+                <a href="#platforms" data-i18n="nav.platforms">平台</a>
+                <a href="#start" data-i18n="nav.start">开始使用</a>
+                <a href="https://github.com/turlamai/iris" data-i18n="nav.github">GitHub</a>
+            </nav>
+            <div class="kit-nav-actions">
+                <div class="kit-lang">
+                    <button class="kit-lang-btn" type="button" aria-haspopup="true" aria-expanded="false">
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6.2" /><path d="M1.8 8h12.4M8 1.8c-4.6 4-4.6 8.4 0 12.4 4.6-4 4.6-8.4 0-12.4z" /></svg>
+                        <span class="kit-lang-current">简体中文</span>
+                    </button>
+                    <ul class="kit-lang-menu">
+                        <li><button type="button" data-kit-lang="zh">简体中文</button></li>
+                        <li><button type="button" data-kit-lang="en">English</button></li>
+                    </ul>
+                </div>
+                <button class="kit-icon-btn kit-theme-toggle" type="button" aria-pressed="false" aria-label="Theme">
+                    <svg class="kit-icon-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="4" /><path d="M10 1.5v2M10 16.5v2M1.5 10h2M16.5 10h2M4 4l1.4 1.4M14.6 14.6L16 16M16 4l-1.4 1.4M5.4 14.6L4 16" /></svg>
+                    <svg class="kit-icon-moon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M16.5 12.2A7 7 0 0 1 7.8 3.5a7 7 0 1 0 8.7 8.7z" /></svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <style>
+        html[data-theme="light"] .kit-icon-moon { display: none; }
+        html[data-theme="dark"] .kit-icon-sun { display: none; }
+    </style>
+
+    <main>
+        <!-- Hero -->
+        <section class="kit-hero">
+            <div class="kit-container">
+                <span class="kit-eyebrow" data-i18n="hero.eyebrow">截图 · Windows 可用 · macOS 规划中 · 命令行 + MCP</span>
+                <h1><span data-i18n="hero.h1">给人和 agent 用的截图工具，每一张都带着精确坐标。</span></h1>
+                <p class="kit-lead" data-i18n="hero.lead">Iris 列出你的显示器和窗口，把一个窗口、一台显示器、一块区域或整个桌面截成 PNG，并告诉你截到的到底是哪块像素。人在桌面上拖一个框，agent 调同一个操作，得到的是同一张图、同一组坐标。</p>
+                <div class="kit-btn-row">
+                    <a class="kit-btn kit-btn--primary" href="https://github.com/turlamai/iris">
+                        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 2.5a7.5 7.5 0 0 0-2.4 14.6c.4.1.5-.2.5-.4v-1.4c-2.2.5-2.7-1-2.7-1-.4-.9-.9-1.2-.9-1.2-.7-.5.1-.5.1-.5.8.1 1.2.9 1.2.9.7 1.3 1.9.9 2.4.7.1-.5.3-.9.5-1.1-1.8-.2-3.6-.9-3.6-4 0-.9.3-1.6.8-2.1-.1-.2-.4-1 .1-2.1 0 0 .7-.2 2.2.8a7.4 7.4 0 0 1 4 0c1.5-1 2.2-.8 2.2-.8.5 1.1.2 1.9.1 2.1.5.5.8 1.2.8 2.1 0 3.1-1.9 3.8-3.7 4 .3.3.6.8.6 1.6v2.2c0 .2.1.5.5.4A7.5 7.5 0 0 0 10 2.5z" /></svg>
+                        <span data-i18n="hero.cta-primary">在 GitHub 查看</span>
+                    </a>
+                    <a class="kit-btn kit-btn--secondary" href="#start" data-i18n="hero.cta-secondary">三步开始用</a>
+                </div>
+                <p class="kit-hero-meta"><span class="kit-badge" data-i18n="hero.badge">开发预览 · 免费 · AGPL-3.0</span></p>
+                <p class="hero-availability" data-i18n="hero.availability">现在能用的：Windows 上的采集引擎、命令行和 MCP 服务器。正在做：macOS 采集、桌面上按热键拖框截图的宿主程序。标注和贴图不在计划内。不收费，没有遥测。</p>
+
+                <!-- Real CLI output from the Windows dev machine; not a mock. -->
+                <div class="kit-showcase">
+                    <div class="term" role="img" aria-label="Iris 命令行示例输出">
+                        <div class="term-bar"><i></i><i></i><i></i><span>iris · PowerShell</span></div>
+                        <pre><span class="p">&gt;</span> <span class="c">racket</span> racket/cli.rkt capture <span class="k">--title</span> <span class="n">"notes.md"</span> <span class="k">--out</span> <span class="n">C:\tmp\notes.png</span>
+<span class="p">{"ok":true,"path":"C:\\tmp\\notes.png","width":800,"height":600,
+ "bounds":{"x":100,"y":100,"width":800,"height":600},
+ "monitor":"\\\\.\\DISPLAY1","scale":1.5,"method":"print-window",
+ "source":{"kind":"window","id":101,"title":"notes.md - Editor"},
+ "elapsedMs":412}</span></pre>
+                    </div>
+                    <p class="term-caption" data-i18n="hero.caption">窗口按它自己的样子截，哪怕被别的窗口挡着；坐标和尺寸都是物理像素，和截到的文件逐像素一致。</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- What it does -->
+        <section class="kit-section" id="features">
+            <div class="kit-container">
+                <span class="kit-kicker" data-i18n="features.kicker">能做什么</span>
+                <h2 class="kit-h2" data-i18n="features.title">三个操作，把屏幕说清楚。</h2>
+                <p class="kit-lead" data-i18n="features.lead">命令行、MCP 工具和将来的桌面界面都调用同一张操作表。学会三个词，人和 agent 就都会用了。</p>
+                <div class="kit-grid kit-grid--3" style="margin-top: 44px;">
+                    <div class="kit-card">
+                        <span class="kit-card-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="4" width="10" height="7" rx="1.5" /><rect x="9.5" y="9" width="8" height="6" rx="1.5" /></svg></span>
+                        <h3><code class="kit-mono">monitors</code> <span data-i18n="features.f1.title">有哪些屏幕</span></h3>
+                        <p data-i18n="features.f1.body">每台显示器的范围、工作区和缩放比例。多屏、副屏在主屏左边或上面、不同缩放，都按真实布局给出，允许负坐标。</p>
+                    </div>
+                    <div class="kit-card">
+                        <span class="kit-card-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="3.5" width="15" height="13" rx="2" /><path d="M2.5 7h15M5 5.3h.01" /></svg></span>
+                        <h3><code class="kit-mono">windows</code> <span data-i18n="features.f2.title">有哪些窗口</span></h3>
+                        <p data-i18n="features.f2.body">每个顶层窗口的标题、进程、范围和最小化状态。按标题子串过滤，不区分大小写。</p>
+                    </div>
+                    <div class="kit-card">
+                        <span class="kit-card-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 3.5h-1a1.5 1.5 0 0 0-1.5 1.5v1M14 3.5h1A1.5 1.5 0 0 1 16.5 5v1M6 16.5H5A1.5 1.5 0 0 1 3.5 15v-1M14 16.5h1a1.5 1.5 0 0 0 1.5-1.5v-1" /><rect x="7" y="7" width="6" height="6" rx="1" /></svg></span>
+                        <h3><code class="kit-mono">capture</code> <span data-i18n="features.f3.title">截下来</span></h3>
+                        <p data-i18n="features.f3.body">按窗口、显示器、区域或整个桌面截成 PNG，返回文件路径和实际截到的矩形。区域超出桌面会被裁回并标明。</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- For agents -->
+        <section class="kit-section kit-section--alt" id="agents">
+            <div class="kit-container">
+                <span class="kit-kicker" data-i18n="agents.kicker">给 agent</span>
+                <h2 class="kit-h2" data-i18n="agents.title">不用看屏幕，也知道屏幕上有什么。</h2>
+                <p class="kit-lead" data-i18n="agents.lead">Iris 是一个 MCP 服务器。agent 先列出窗口，再按 id 或标题截图，拿到的 PNG 可以直接看，几何信息直接用。每条命令只输出一个 JSON，退出码说明发生了什么。</p>
+                <div class="kit-grid kit-grid--3" style="margin-top: 36px;">
+                    <div class="kit-card">
+                        <h3 class="kit-mono">iris_monitors</h3>
+                        <p data-i18n="agents.a1.body">对应 monitors。</p>
+                    </div>
+                    <div class="kit-card">
+                        <h3 class="kit-mono">iris_windows</h3>
+                        <p data-i18n="agents.a2.body">对应 windows，可选 title 过滤。</p>
+                    </div>
+                    <div class="kit-card">
+                        <h3 class="kit-mono">iris_capture</h3>
+                        <p data-i18n="agents.a3.body">对应 capture：window、title、monitor、region、out。</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Platforms -->
+        <section class="kit-section" id="platforms">
+            <div class="kit-container">
+                <span class="kit-kicker" data-i18n="platforms.kicker">平台</span>
+                <h2 class="kit-h2" data-i18n="platforms.title">先做好 Windows 和 macOS。</h2>
+                <p class="kit-lead" data-i18n="platforms.lead">Linux 等桌面环境稳定下来再做。各平台的后端都按同一份坐标约定工作。</p>
+                <div class="platform-row" style="margin-top: 36px;">
+                    <span class="chip ok" data-i18n="platforms.win">Windows 10 / 11 · 可用</span>
+                    <span class="chip planned" data-i18n="platforms.mac">macOS · 规划中（需要屏幕录制权限）</span>
+                    <span class="chip" data-i18n="platforms.linux">Linux · 暂不做</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Getting started -->
+        <section class="kit-section kit-section--alt" id="start">
+            <div class="kit-container">
+                <span class="kit-kicker" data-i18n="start.kicker">开始使用</span>
+                <h2 class="kit-h2" data-i18n="start.title">三步上手。</h2>
+                <div class="kit-steps" style="margin-top: 44px;">
+                    <div class="kit-step">
+                        <h3 data-i18n="start.s1.title">拿到源码</h3>
+                        <p data-i18n="start.s1.body">需要 Racket 9。Windows 后端是纯 FFI，不需要 C 编译器。</p>
+                        <pre class="step-code"><code>git clone https://github.com/turlamai/iris.git
+cd iris
+raco pkg install --auto --no-docs https://github.com/turlamai/mcp-stdio.git</code></pre>
+                    </div>
+                    <div class="kit-step">
+                        <h3 data-i18n="start.s2.title">命令行截图</h3>
+                        <p data-i18n="start.s2.body">每条命令输出一个 JSON 对象。不带参数截整个桌面。</p>
+                        <pre class="step-code"><code>racket racket/cli.rkt monitors
+racket racket/cli.rkt capture --title "Editor" --out shot.png
+racket racket/cli.rkt capture --region 100,100,800,600</code></pre>
+                    </div>
+                    <div class="kit-step">
+                        <h3 data-i18n="start.s3.title">接到 agent</h3>
+                        <p data-i18n="start.s3.body">任何支持 stdio 的 MCP 客户端都能直接用。</p>
+                        <pre class="step-code"><code>{"mcpServers": {
+  "iris": {
+    "command": "racket",
+    "args": ["&lt;path-to-iris&gt;/racket/mcp.rkt"]
+  }
+}}</code></pre>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="kit-footer">
+        <div class="kit-container">
+            <div class="kit-footer-grid">
+                <div>
+                    <a class="kit-brand" href="/">
+                        <svg class="kit-brand-mark" viewBox="0 0 24 24" fill="var(--kit-accent)"><rect width="24" height="24" rx="6" /><rect x="6" y="6" width="12" height="12" fill="none" stroke="#fff" stroke-width="1.8" /><path d="M6 6h3M6 6v3M18 6h-3M18 6v3M6 18h3M6 18v-3M18 18h-3M18 18v-3" stroke="#fff" stroke-width="1.8" /></svg>
+                        <span data-i18n="nav.brand">Iris</span>
+                    </a>
+                    <p class="kit-footer-tagline" data-i18n="footer.tagline">给人和 agent 用的截图工具。</p>
+                </div>
+                <div>
+                    <h4 data-i18n="footer.product">产品</h4>
+                    <ul>
+                        <li><a href="#features" data-i18n="nav.features">能做什么</a></li>
+                        <li><a href="#platforms" data-i18n="nav.platforms">平台</a></li>
+                        <li><a href="https://github.com/turlamai/iris/issues" data-i18n="footer.issues">问题与计划</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 data-i18n="footer.family">家族</h4>
+                    <ul>
+                        <li><a href="https://jrtx.site/" data-i18n="footer.portal">全部产品</a></li>
+                        <li><a href="https://rivet.jrtx.site/">Rivet</a></li>
+                        <li><a href="https://mcp-stdio.jrtx.site/">mcp-stdio</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 data-i18n="footer.legal">条款</h4>
+                    <ul>
+                        <li><a href="https://github.com/turlamai/iris/blob/main/LICENSE" data-i18n="footer.license">许可协议</a></li>
+                        <li><a href="https://github.com/turlamai/iris" data-i18n="nav.github">GitHub</a></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="kit-footer-bottom">
+                <span data-i18n="footer.copyright">© 2026 turlamai · 本地运行,不上传任何东西。</span>
+                <span class="kit-mono">site-kit v1.1.1</span>
+            </div>
+        </div>
+    </footer>
+
+    <script type="application/json" id="kit-i18n">{
+  "zh": {
+    "nav.brand": "Iris",
+    "nav.features": "能做什么",
+    "nav.platforms": "平台",
+    "nav.start": "开始使用",
+    "nav.github": "GitHub",
+    "hero.eyebrow": "截图 · Windows 可用 · macOS 规划中 · 命令行 + MCP",
+    "hero.h1": "给人和 agent 用的截图工具，每一张都带着精确坐标。",
+    "hero.lead": "Iris 列出你的显示器和窗口，把一个窗口、一台显示器、一块区域或整个桌面截成 PNG，并告诉你截到的到底是哪块像素。人在桌面上拖一个框，agent 调同一个操作，得到的是同一张图、同一组坐标。",
+    "hero.cta-primary": "在 GitHub 查看",
+    "hero.cta-secondary": "三步开始用",
+    "hero.badge": "开发预览 · 免费 · AGPL-3.0",
+    "hero.availability": "现在能用的：Windows 上的采集引擎、命令行和 MCP 服务器。正在做：macOS 采集、桌面上按热键拖框截图的宿主程序。标注和贴图不在计划内。不收费，没有遥测。",
+    "hero.caption": "窗口按它自己的样子截，哪怕被别的窗口挡着；坐标和尺寸都是物理像素，和截到的文件逐像素一致。",
+    "features.kicker": "能做什么",
+    "features.title": "三个操作，把屏幕说清楚。",
+    "features.lead": "命令行、MCP 工具和将来的桌面界面都调用同一张操作表。学会三个词，人和 agent 就都会用了。",
+    "features.f1.title": "有哪些屏幕",
+    "features.f1.body": "每台显示器的范围、工作区和缩放比例。多屏、副屏在主屏左边或上面、不同缩放，都按真实布局给出，允许负坐标。",
+    "features.f2.title": "有哪些窗口",
+    "features.f2.body": "每个顶层窗口的标题、进程、范围和最小化状态。按标题子串过滤，不区分大小写。",
+    "features.f3.title": "截下来",
+    "features.f3.body": "按窗口、显示器、区域或整个桌面截成 PNG，返回文件路径和实际截到的矩形。区域超出桌面会被裁回并标明。",
+    "agents.kicker": "给 agent",
+    "agents.title": "不用看屏幕，也知道屏幕上有什么。",
+    "agents.lead": "Iris 是一个 MCP 服务器。agent 先列出窗口，再按 id 或标题截图，拿到的 PNG 可以直接看，几何信息直接用。每条命令只输出一个 JSON，退出码说明发生了什么。",
+    "agents.a1.body": "对应 monitors。",
+    "agents.a2.body": "对应 windows，可选 title 过滤。",
+    "agents.a3.body": "对应 capture：window、title、monitor、region、out。",
+    "platforms.kicker": "平台",
+    "platforms.title": "先做好 Windows 和 macOS。",
+    "platforms.lead": "Linux 等桌面环境稳定下来再做。各平台的后端都按同一份坐标约定工作。",
+    "platforms.win": "Windows 10 / 11 · 可用",
+    "platforms.mac": "macOS · 规划中（需要屏幕录制权限）",
+    "platforms.linux": "Linux · 暂不做",
+    "start.kicker": "开始使用",
+    "start.title": "三步上手。",
+    "start.s1.title": "拿到源码",
+    "start.s1.body": "需要 Racket 9。Windows 后端是纯 FFI，不需要 C 编译器。",
+    "start.s2.title": "命令行截图",
+    "start.s2.body": "每条命令输出一个 JSON 对象。不带参数截整个桌面。",
+    "start.s3.title": "接到 agent",
+    "start.s3.body": "任何支持 stdio 的 MCP 客户端都能直接用。",
+    "footer.tagline": "给人和 agent 用的截图工具。",
+    "footer.product": "产品",
+    "footer.family": "家族",
+    "footer.legal": "条款",
+    "footer.issues": "问题与计划",
+    "footer.portal": "全部产品",
+    "footer.license": "许可协议",
+    "footer.copyright": "© 2026 turlamai · 本地运行,不上传任何东西。"
+  },
+  "en": {
+    "nav.brand": "Iris",
+    "nav.features": "What it does",
+    "nav.platforms": "Platforms",
+    "nav.start": "Get started",
+    "nav.github": "GitHub",
+    "hero.eyebrow": "Screen capture · Windows available · macOS planned · CLI + MCP",
+    "hero.h1": "Screen capture for people and agents, with exact geometry on every image.",
+    "hero.lead": "Iris lists your displays and windows, captures a window, a monitor, a region or the whole desktop to PNG, and tells you exactly which pixels it took. A person drags a rectangle on the desktop; an agent calls the same operation; both get the same image and the same coordinates.",
+    "hero.cta-primary": "View on GitHub",
+    "hero.cta-secondary": "Get started in three steps",
+    "hero.badge": "Development preview · Free · AGPL-3.0",
+    "hero.availability": "Available now: the capture engine, CLI and MCP server on Windows. In progress: macOS capture and the desktop host for hotkey region capture. Annotation and pin-to-screen are not planned. No charge, no telemetry.",
+    "hero.caption": "A window is captured as it looks on its own, even when covered; coordinates and sizes are physical pixels and match the file pixel for pixel.",
+    "features.kicker": "What it does",
+    "features.title": "Three operations that make the screen legible.",
+    "features.lead": "The CLI, the MCP tools and the future desktop host all call the same operation table. Learn three words and both people and agents know how to use it.",
+    "features.f1.title": "which screens",
+    "features.f1.body": "Bounds, work area and scale of every display. Multi-monitor setups, a secondary monitor left of or above the primary, mixed scaling: all reported as laid out, negative coordinates included.",
+    "features.f2.title": "which windows",
+    "features.f2.body": "Title, process, bounds and minimized state of each top-level window. Filter by title substring, case-insensitive.",
+    "features.f3.title": "capture it",
+    "features.f3.body": "Capture a window, monitor, region or the whole desktop to PNG and get the file path plus the rectangle actually taken. A region hanging off the desktop is clipped and says so.",
+    "agents.kicker": "For agents",
+    "agents.title": "Know what is on screen without looking at it.",
+    "agents.lead": "Iris is an MCP server. An agent lists windows, captures by id or title, reads the PNG and uses the geometry directly. Every command prints one JSON object; the exit code says what happened.",
+    "agents.a1.body": "Maps to monitors.",
+    "agents.a2.body": "Maps to windows, with an optional title filter.",
+    "agents.a3.body": "Maps to capture: window, title, monitor, region, out.",
+    "platforms.kicker": "Platforms",
+    "platforms.title": "Windows and macOS first.",
+    "platforms.lead": "Linux waits until its desktop story is stable. Every backend follows the same coordinate contract.",
+    "platforms.win": "Windows 10 / 11 · available",
+    "platforms.mac": "macOS · planned (needs screen-recording permission)",
+    "platforms.linux": "Linux · not planned yet",
+    "start.kicker": "Get started",
+    "start.title": "Up and running in three steps.",
+    "start.s1.title": "Get the source",
+    "start.s1.body": "Needs Racket 9. The Windows backend is pure FFI; no C compiler.",
+    "start.s2.title": "Capture from the command line",
+    "start.s2.body": "Every command prints one JSON object. Without a target it captures the whole desktop.",
+    "start.s3.title": "Connect your agent",
+    "start.s3.body": "Any stdio-capable MCP client works out of the box.",
+    "footer.tagline": "Screen capture for people and agents.",
+    "footer.product": "Product",
+    "footer.family": "Family",
+    "footer.legal": "Legal",
+    "footer.issues": "Issues and plans",
+    "footer.portal": "All products",
+    "footer.license": "License",
+    "footer.copyright": "© 2026 turlamai · Runs locally, uploads nothing."
+  }
+}</script>
+</body>
+
+</html>

@@ -1,0 +1,145 @@
+/* ============================================================
+   Iris site.css — per-site sections only.
+   Shared frame lives in family.css (site-kit); do not duplicate.
+   ============================================================ */
+
+/* Iris violet, the product accent (design/DESIGN.md). */
+:root {
+    --kit-accent: #5B4FC4;
+    --kit-accent-hover: #4E43B3;
+    --kit-accent-strong: #3F359C;
+    --kit-accent-soft: rgba(91, 79, 196, 0.12);
+    --kit-accent-soft-strong: rgba(91, 79, 196, 0.22);
+}
+html[data-theme="dark"] {
+    --kit-accent: #9A8FF0;
+    --kit-accent-hover: #ABA3F4;
+    --kit-accent-strong: #B8B2F8;
+    --kit-accent-soft: rgba(154, 143, 240, 0.20);
+    --kit-accent-soft-strong: rgba(154, 143, 240, 0.30);
+}
+
+/* ---------- Hero availability line ---------- */
+.hero-availability {
+    margin: 26px auto 0;
+    max-width: 62ch;
+    font-size: 14px;
+    line-height: 1.7;
+    color: var(--kit-text-2);
+}
+
+/* ---------- Terminal evidence: real CLI output, not a mock ---------- */
+.kit-showcase {
+    margin-top: 48px;
+}
+.term {
+    background: #1E1E22;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: var(--kit-radius-m, 12px);
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+}
+.term-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    font-family: var(--kit-font-mono);
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.55);
+}
+.term-bar i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.18);
+}
+.term pre {
+    margin: 0;
+    padding: 16px 18px;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    text-align: left;
+    overflow-x: auto;
+    font-family: var(--kit-font-mono);
+    font-size: 12.5px;
+    line-height: 1.7;
+    color: rgba(255, 255, 255, 0.86);
+    white-space: pre;
+}
+.term .p { color: #9A8FF0; }
+.term .c { color: rgba(255, 255, 255, 0.45); }
+.term .k { color: #8FD3A8; }
+.term .n { color: #F2C98A; }
+.term-caption {
+    margin: 10px 0 0;
+    font-size: 12.5px;
+    color: var(--kit-text-3);
+}
+
+/* ---------- Step code blocks ---------- */
+.step-code {
+    margin: 14px 0 0;
+    background: #1E1E22;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: var(--kit-radius-m);
+    padding: 14px 16px;
+    overflow-x: auto;
+    text-align: left;
+    font-size: 12.5px;
+    line-height: 1.7;
+}
+.step-code code {
+    font-family: var(--kit-font-mono);
+    font-size: 12.5px;
+    line-height: 1.7;
+    color: rgba(255, 255, 255, 0.86);
+    white-space: pre;
+}
+
+/* ---------- Platform status chips ---------- */
+.platform-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 14px;
+}
+.chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 600;
+    border: 1px solid var(--kit-border);
+    background: var(--kit-surface);
+    color: var(--kit-text-2);
+}
+.chip.ok {
+    border-color: var(--lvl-ok-line);
+    color: var(--lvl-ok);
+    background: var(--lvl-ok-soft);
+}
+.chip.planned {
+    border-color: var(--lvl-warn-line);
+    color: var(--lvl-warn);
+    background: var(--lvl-warn-soft);
+}
+:root {
+    --lvl-ok: #2F7D46;
+    --lvl-ok-soft: #E7F1E9;
+    --lvl-ok-line: rgba(47, 125, 70, 0.35);
+    --lvl-warn: #B26B1B;
+    --lvl-warn-soft: #F9EFDD;
+    --lvl-warn-line: rgba(178, 107, 27, 0.35);
+}
+html[data-theme="dark"] {
+    --lvl-ok: #63C58B;
+    --lvl-ok-soft: #1E3028;
+    --lvl-ok-line: rgba(99, 197, 139, 0.4);
+    --lvl-warn: #E5A54B;
+    --lvl-warn-soft: #332A19;
+    --lvl-warn-line: rgba(229, 165, 75, 0.4);
+}
