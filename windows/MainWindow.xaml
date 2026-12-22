@@ -1,0 +1,46 @@
+<Window
+    x:Class="IrisHost.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <StackPanel
+        MaxWidth="440"
+        Margin="28,24"
+        Spacing="14">
+        <TextBlock
+            Text="Iris"
+            FontSize="30"
+            FontWeight="SemiBold" />
+        <TextBlock
+            x:Name="HintText"
+            TextWrapping="Wrap"
+            Opacity="0.7"
+            Text="按 Ctrl + Alt + A 框选一块屏幕，松开后复制并保存；Esc 取消。" />
+        <InfoBar
+            x:Name="StatusBar"
+            IsOpen="True"
+            IsClosable="False"
+            Severity="Informational"
+            Message="正在启动截图引擎…" />
+        <StackPanel
+            Orientation="Horizontal"
+            Spacing="8">
+            <Button
+                x:Name="CaptureButton"
+                Content="立即截图"
+                IsEnabled="False"
+                Click="Capture_Click" />
+            <Button
+                x:Name="FolderButton"
+                Content="打开截图文件夹"
+                IsEnabled="False"
+                Click="Folder_Click" />
+        </StackPanel>
+        <TextBlock
+            x:Name="LastPathText"
+            TextWrapping="Wrap"
+            FontSize="12"
+            Opacity="0.7"
+            IsTextSelectionEnabled="True" />
+    </StackPanel>
+</Window>

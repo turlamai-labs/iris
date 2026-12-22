@@ -2,7 +2,7 @@
 
 面向人和 agent 的截图工具，支持 Windows 和 macOS。一个引擎，两个薄入口：命令行和 MCP 服务器。每张截图都是 PNG，附带截图时用的精确几何信息。
 
-- [命令行](#命令行) · [MCP](#mcp) · [从源码构建](#从源码构建)
+- [命令行](#命令行) · [MCP](#mcp) · [桌面程序](#桌面程序windows) · [从源码构建](#从源码构建)
 - [English](README.md)
 
 ## 它做什么
@@ -83,18 +83,30 @@ $ racket racket/cli.rkt capture --title "notes.md" --out C:\tmp\notes.png
 
 | 平台 | 状态 |
 | --- | --- |
-| Windows 10/11 | 可用：显示器、窗口、截图。纯 Racket FFI，不需要 C 编译器。 |
+| Windows 10/11 | 可用：显示器、窗口、截图（纯 Racket FFI，不需要 C 编译器），以及带热键框选的桌面程序。 |
 | macOS | 规划中（ScreenCaptureKit，需要屏幕录制权限）。引擎目前加载的是占位实现，返回 `unsupported`。 |
 | Linux | 等 Linux 桌面成熟后再做。 |
 
+## 桌面程序（Windows）
+
+一个小 Windows 程序把同一个引擎包给键盘用：按 **Ctrl + Alt + A**，在任意显示器上拖一个矩形，松开后按 `Enter`（或 `C`）把 PNG 复制到剪贴板并存到 `%TEMP%\iris\capture-<时间戳>.png`；`S` 只保存，`Esc` 取消。拖动时尺寸徽标显示的是物理像素。文件名和几何信息与 `iris capture --region` 截同一块矩形的结果一致。程序已在运行时再带 `--capture` 启动一次，会让现有实例弹出覆盖层，方便其他工具绑定热键。
+
+在 Windows 上用 [Rivet](https://github.com/turlamai/rivet) 和 Visual Studio 2022（C++ 桌面工作负载、Windows App SDK）构建：
+
+```
+raco pkg install --auto --no-docs https://github.com/turlamai/rivet.git#v0.17.0
+raco rivet build        # 产物：.rivet/stage/RivetHost.exe
+```
+
 ## 从源码构建
 
-需要 Racket 9.x（CS）。不需要 C 编译器——Windows 后端是纯 FFI。
+需要 Racket 9.x（CS）。引擎不需要 C 编译器——Windows 后端是纯 FFI。桌面程序另外需要上面的 Rivet 工具链。
 
 ```
 raco pkg install --auto --no-docs https://github.com/turlamai/mcp-stdio.git
 raco test racket/tests
 racket scripts/mcp-smoke.rkt
+raco test tests/           # Windows：真实截一张 16 × 16 的 PNG
 ```
 
 `racket/tests/` 跑的是假适配器，不需要桌面会话。`scripts/mcp-smoke.rkt` 用进程内管道驱动真实的 MCP 服务器。
