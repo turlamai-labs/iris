@@ -4,7 +4,6 @@
 #include "MainWindow.g.cpp"
 #endif
 #include "clipboard.hpp"
-#include "state_scheduler.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -195,24 +194,26 @@ void MainWindow::OnCaptureDecision(iris::OverlayWindow::Decision decision) {
     return;
   }
 
-  auto const schedule = rivet::windows::state_scheduler(DispatcherQueue());
+  auto const dispatcher = DispatcherQueue();
   auto const weak = get_weak();
   auto const copy = decision.copy_to_clipboard;
   try {
     rivet_app::API api(*backend);
     (void)api.capture_region_async(
         r.left, r.top, r.right - r.left, r.bottom - r.top, "",
-        [schedule, weak, copy](rivet_app::Result<rivet_app::CaptureResult> result) {
+        // The completion runs on a backend thread; only the dispatcher
+        // hop touches the window.
+        [dispatcher, weak, copy](rivet_app::Result<rivet_app::CaptureResult> result) {
           try {
             auto value = result.get();
-            (void)schedule([weak, value = std::move(value), copy] {
+            (void)dispatcher.TryEnqueue([weak, value = std::move(value), copy] {
               if (auto window = weak.get(); window && !window->closed_) {
                 window->ShowCaptureResult(value, copy);
               }
             });
           } catch (std::exception const& e) {
             auto message = std::string(e.what());
-            (void)schedule([weak, message = std::move(message)] {
+            (void)dispatcher.TryEnqueue([weak, message = std::move(message)] {
               if (auto window = weak.get(); window && !window->closed_) {
                 window->SetErrorUi(message);
               }
