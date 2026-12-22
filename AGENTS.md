@@ -47,7 +47,7 @@ bash scripts/check-release-version.sh
 
 ## 当前决策与发版
 
-- 当前有效决策：第一期 = 采集核心 + agent 接口，Windows 先行（立项 issue 见仓库）。
-- 发版：按 `tlai-product`「发布」执行；本仓触发条件为 `release.yml`（待建，依赖更新签名密钥，见 issue）。
+- 当前有效决策：第一期 = 采集核心 + agent 接口，Windows 先行；第二期热键框选见 issue #3，macOS 后端见 issue #2。
+- 发版：按 `tlai-product`「发布」执行；本仓触发条件为 `release.yml`（待建，依赖更新签名密钥，见 issue #4）。
 - 详细说明：`docs/OPERATIONS.md`。
 - 公共文档英文默认，中文路径 `*.zh-CN.md` 对等。
