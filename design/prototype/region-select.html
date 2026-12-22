@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Iris prototype — region select</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="shared.css">
+<style>
+  /* Overlay covers the whole stage: this is the product's only screen. */
+  .overlay {
+    position: absolute; inset: 0;
+    background: var(--scrim);
+    cursor: crosshair;
+    user-select: none;
+  }
+  .overlay.is-idle { cursor: crosshair; }
+
+  /* The clear cut-out: four dim panes leave the selection untouched. */
+  .pane { position: absolute; background: var(--scrim); transition: none; }
+  .selection {
+    position: absolute;
+    outline: 1px solid var(--accent);
+    background: transparent;
+    pointer-events: none;
+  }
+  .selection::after {
+    /* Marching border would be noise; one crisp line plus corner marks. */
+    content: ""; position: absolute; inset: -4px;
+    background:
+      linear-gradient(var(--accent), var(--accent)) 0 0 / 12px 1px no-repeat,
+      linear-gradient(var(--accent), var(--accent)) 0 0 / 1px 12px no-repeat,
+      linear-gradient(var(--accent), var(--accent)) 100% 0 / 12px 1px no-repeat,
+      linear-gradient(var(--accent), var(--accent)) 100% 0 / 1px 12px no-repeat,
+      linear-gradient(var(--accent), var(--accent)) 0 100% / 12px 1px no-repeat,
+      linear-gradient(var(--accent), var(--accent)) 0 100% / 1px 12px no-repeat,
+      linear-gradient(var(--accent), var(--accent)) 100% 100% / 12px 1px no-repeat,
+      linear-gradient(var(--accent), var(--accent)) 100% 100% / 1px 12px no-repeat;
+  }
+
+  .badge {
+    position: absolute;
+    padding: 2px 6px;
+    border-radius: var(--r-inline);
+    background: var(--surface-sunken);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: var(--fs-caption);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  /* Toolbar after release: one primary action, the rest quiet. */
+  .toolbar {
+    position: absolute;
+    display: flex;
+    gap: var(--sp-1);
+    padding: var(--sp-1);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-control);
+    box-shadow: 0 6px 24px rgba(0,0,0,0.18);
+  }
+  .toolbar[hidden], .toast[hidden], .selection[hidden], .badge[hidden], .hint[hidden] { display: none; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    min-height: 32px; padding: 0 12px;
+    border: 0; border-radius: var(--r-inline);
+    background: transparent; color: var(--text);
+    font: inherit; font-size: var(--fs-label); cursor: pointer;
+  }
+  .btn:hover { background: var(--accent-soft); }
+  .btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .btn-primary { background: var(--accent); color: var(--accent-fg); font-weight: 500; }
+  .btn-primary:hover { background: var(--accent); filter: brightness(1.08); }
+  .btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Hint while nothing is selected. */
+  .hint {
+    position: absolute; left: 50%; top: var(--sp-4);
+    transform: translateX(-50%);
+    padding: 6px 12px;
+    border-radius: var(--r-control);
+    background: var(--surface);
+    color: var(--text-muted);
+    font-size: var(--fs-label);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+  }
+  .hint kbd {
+    font-family: var(--font-mono); font-size: var(--fs-caption);
+    padding: 1px 5px; border: 1px solid var(--border); border-radius: var(--r-inline);
+    color: var(--text); background: var(--surface-sunken);
+  }
+
+  /* Result feedback appears in place, under the selection, not as a modal. */
+  .toast {
+    position: absolute;
+    display: inline-flex; align-items: center; gap: var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
+    border-radius: var(--r-control);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-size: var(--fs-label);
+    box-shadow: 0 6px 24px rgba(0,0,0,0.18);
+    transition: opacity var(--dur-fast) var(--ease);
+  }
+  .toast[data-kind="success"] { border-color: var(--success); }
+  .toast[data-kind="error"] { border-color: var(--danger); }
+  .toast .msg { color: var(--text); }
+  .toast .code { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-caption); }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<header class="harness" role="toolbar" aria-label="Preview controls">
+  <h1>Region select</h1>
+  <div class="seg" role="group" aria-label="State">
+    <button type="button" data-state="idle" aria-pressed="true">Idle</button>
+    <button type="button" data-state="selected" aria-pressed="false">Selected</button>
+    <button type="button" data-state="failed" aria-pressed="false">Capture failed</button>
+  </div>
+  <div class="seg" role="group" aria-label="Theme">
+    <button type="button" data-theme="auto" aria-pressed="true">Auto</button>
+    <button type="button" data-theme="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme="dark" aria-pressed="false">Dark</button>
+  </div>
+  <p class="note">Drag on the stage to select. Release: copy to clipboard and save. <kbd>Esc</kbd> cancels, <kbd>Enter</kbd> saves, <kbd>C</kbd> copies.</p>
+</header>
+
+<div class="stage" id="stage">
+  <div class="doc" aria-hidden="true">
+    <h2>Something on screen</h2>
+    <p>This is just content to capture. The overlay covers the whole virtual desktop in the real product; here it covers only the stage.</p>
+    <p>Drag anywhere to begin. The dimension badge follows the cursor and reads physical pixels.</p>
+  </div>
+
+  <div class="overlay is-idle" id="overlay" tabindex="0" aria-label="Region select overlay. Drag to choose an area. Escape cancels.">
+    <div class="pane" id="p-top"></div>
+    <div class="pane" id="p-left"></div>
+    <div class="pane" id="p-right"></div>
+    <div class="pane" id="p-bottom"></div>
+    <div class="selection" id="selection" hidden></div>
+    <div class="badge" id="sizeBadge" hidden>0 × 0</div>
+    <div class="badge" id="posBadge" hidden>0, 0</div>
+    <div class="hint" id="hint">Drag to select an area <kbd>Esc</kbd> cancel</div>
+
+    <div class="toolbar" id="toolbar" hidden role="toolbar" aria-label="Selection actions">
+      <button type="button" class="btn btn-primary" id="b-copy" aria-label="Copy to clipboard">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>
+        Copy
+      </button>
+      <button type="button" class="btn" id="b-save" aria-label="Save as PNG">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 21h16"/></svg>
+        Save
+      </button>
+      <button type="button" class="btn" id="b-cancel" aria-label="Cancel">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        Cancel
+      </button>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const stage = document.getElementById('stage');
+  const overlay = document.getElementById('overlay');
+  const panes = ['p-top','p-left','p-right','p-bottom'].map(id => document.getElementById(id));
+  const sel = document.getElementById('selection');
+  const sizeBadge = document.getElementById('sizeBadge');
+  const posBadge = document.getElementById('posBadge');
+  const hint = document.getElementById('hint');
+  const toolbar = document.getElementById('toolbar');
+  const toast = document.getElementById('toast');
+
+  let start = null;      // drag origin in stage px
+  let rect = null;       // {x,y,w,h} normalised
+  let dragging = false;
+
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const fmt = n => String(Math.round(n));
+  const px = ev => {
+    const r = stage.getBoundingClientRect();
+    return { x: clamp(ev.clientX - r.left, 0, r.width), y: clamp(ev.clientY - r.top, 0, r.height) };
+  };
+
+  function layout() {
+    if (!rect) { sel.hidden = true; panes.forEach(p => p.style.display = 'none'); return; }
+    sel.hidden = false;
+    sel.style.left = rect.x + 'px'; sel.style.top = rect.y + 'px';
+    sel.style.width = rect.w + 'px'; sel.style.height = rect.h + 'px';
+    const W = stage.clientWidth, H = stage.clientHeight;
+    const [top, left, right, bottom] = panes;
+    panes.forEach(p => p.style.display = 'block');
+    Object.assign(top.style,    { left: 0, top: 0, width: W + 'px', height: rect.y + 'px' });
+    Object.assign(left.style,   { left: 0, top: rect.y + 'px', width: rect.x + 'px', height: rect.h + 'px' });
+    Object.assign(right.style,  { left: (rect.x + rect.w) + 'px', top: rect.y + 'px', width: (W - rect.x - rect.w) + 'px', height: rect.h + 'px' });
+    Object.assign(bottom.style, { left: 0, top: (rect.y + rect.h) + 'px', width: W + 'px', height: (H - rect.y - rect.h) + 'px' });
+    sizeBadge.textContent = `${fmt(rect.w)} × ${fmt(rect.h)}`;
+    sizeBadge.hidden = false;
+    // Size sits above the top-left corner; the toolbar takes the bottom edge.
+    sizeBadge.style.left = rect.x + 'px';
+    sizeBadge.style.top = (rect.y >= 24 ? rect.y - 22 : rect.y + 4) + 'px';
+    posBadge.hidden = dragging ? false : true;
+  }
+
+  function showToolbar() {
+    toolbar.hidden = false;
+    const tw = toolbar.offsetWidth, th = toolbar.offsetHeight;
+    let left = rect.x;
+    let top = rect.y + rect.h + 8;
+    if (top + th > stage.clientHeight) top = rect.y + (rect.y >= 24 ? 4 : 28);  // inside the top edge
+    if (rect.x + rect.w < stage.clientWidth) left = rect.x + rect.w - tw;        // bottom-right corner
+    if (top < 0) top = 4;
+    left = clamp(left, 4, stage.clientWidth - tw - 4);
+    toolbar.style.left = left + 'px'; toolbar.style.top = top + 'px';
+  }
+
+  function toastAt(kind, msg, code) {
+    toast.hidden = false;
+    toast.dataset.kind = kind;
+    toast.innerHTML = '';
+    const m = document.createElement('span'); m.className = 'msg'; m.textContent = msg; toast.appendChild(m);
+    if (code) { const c = document.createElement('span'); c.className = 'code'; c.textContent = code; toast.appendChild(c); }
+    let top = rect ? rect.y + rect.h + 52 : 16;
+    if (top + 40 > stage.clientHeight) top = (rect ? rect.y : 16) - 48;
+    toast.style.left = clamp(rect ? rect.x : 16, 4, stage.clientWidth - toast.offsetWidth - 4) + 'px';
+    toast.style.top = Math.max(4, top) + 'px';
+    toolbar.hidden = true;
+  }
+
+  function reset() {
+    start = null; rect = null; dragging = false;
+    layout(); sizeBadge.hidden = true; posBadge.hidden = true;
+    toolbar.hidden = true; toast.hidden = true; hint.hidden = false;
+    overlay.classList.add('is-idle');
+    overlay.focus();
+  }
+
+  function finish(action) {
+    hint.hidden = true;
+    if (action === 'copy') toastAt('success', 'Copied 812 × 406 px', 'iris_capture');
+    else if (action === 'save') toastAt('success', 'Saved capture-2026-12-22_10-31-07-412.png', '%TEMP%\\iris');
+    else if (action === 'fail') toastAt('error', 'Could not capture. Nothing was saved.', 'capture-failed');
+    setTimeout(reset, 1600);
+  }
+
+  // Pointer: drag to select, release to confirm.
+  overlay.addEventListener('pointerdown', ev => {
+    if (!toolbar.hidden) return;
+    overlay.setPointerCapture(ev.pointerId);
+    dragging = true; start = px(ev); rect = { x: start.x, y: start.y, w: 1, h: 1 };
+    hint.hidden = true; toast.hidden = true; overlay.classList.remove('is-idle');
+    layout();
+  });
+  overlay.addEventListener('pointermove', ev => {
+    const p = px(ev);
+    if (dragging && start) {
+      rect = { x: Math.min(start.x, p.x), y: Math.min(start.y, p.y), w: Math.max(1, Math.abs(p.x - start.x)), h: Math.max(1, Math.abs(p.y - start.y)) };
+      layout();
+      posBadge.textContent = `${fmt(rect.x)}, ${fmt(rect.y)}`;
+      posBadge.style.left = (rect.x + rect.w + 8) + 'px'; posBadge.style.top = (rect.y - 24) + 'px';
+      posBadge.hidden = false;
+    }
+  });
+  overlay.addEventListener('pointerup', () => {
+    if (!dragging) return;
+    dragging = false; posBadge.hidden = true;
+    if (rect.w < 4 && rect.h < 4) { reset(); return; }  // a click, not a drag
+    showToolbar(); document.getElementById('b-copy').focus();
+  });
+
+  // Keyboard: the whole flow works without a pointer.
+  overlay.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape') { ev.preventDefault(); reset(); return; }
+    if (rect && !dragging) {
+      if (ev.key === 'Enter') { ev.preventDefault(); finish('save'); }
+      else if (ev.key === 'c' || ev.key === 'C') { ev.preventDefault(); finish('copy'); }
+    }
+  });
+  document.getElementById('b-copy').addEventListener('click', () => finish('copy'));
+  document.getElementById('b-save').addEventListener('click', () => finish('save'));
+  document.getElementById('b-cancel').addEventListener('click', reset);
+
+  // Harness: states and theme.
+  const seg = (attr, fn) => document.querySelectorAll(`[data-${attr}]`).forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll(`[data-${attr}]`).forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+    fn(b.dataset[attr]);
+  }));
+  seg('theme', t => {
+    if (t === 'auto') { delete document.documentElement.dataset.theme; return; }
+    document.documentElement.dataset.theme = t;
+  });
+  seg('state', s => {
+    reset();
+    if (s === 'idle') return;
+    rect = { x: 180, y: 150, w: 360, h: 190 }; layout(); hint.hidden = true;
+    if (s === 'selected') showToolbar();
+    if (s === 'failed') finish('fail');
+  });
+
+  reset();
+})();
+</script>
+<script src="harness-query.js"></script>
+</body>
+</html>

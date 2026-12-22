@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  # Keep every main/tag quality gate; cancel only superseded PR revisions.
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            racket-arch: x64
+          - os: windows-latest
+            racket-arch: x64
+          - os: macos-latest
+            racket-arch: arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Release version gate
+        shell: bash
+        run: bash scripts/check-release-version.sh
+      - name: Setup Racket
+        uses: Bogdanp/setup-racket@v1.15
+        with:
+          architecture: ${{ matrix.racket-arch }}
+          distribution: full
+          variant: CS
+          version: '9.3'
+      - name: Install shared MCP transport (pinned)
+        run: raco pkg install --auto --no-docs --skip-installed 'https://github.com/turlamai/mcp-stdio.git#daa11419a56ca9f8a49c6b1673306c0fe9301fdd'
+      - name: Compile entry points
+        run: raco make racket/cli.rkt racket/mcp.rkt
+      - name: Operation table against the fake adapter (no desktop needed)
+        run: raco test racket/tests
+      - name: CLI identity (version, help, bad usage exit code)
+        shell: bash
+        run: |
+          racket racket/cli.rkt version
+          racket racket/cli.rkt operations --schema
+          ! racket racket/cli.rkt nonsense
+      - name: Real MCP server over an in-process pipe (Windows runner has a desktop)
+        if: runner.os == 'Windows'
+        run: racket scripts/mcp-smoke.rkt

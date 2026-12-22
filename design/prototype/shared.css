@@ -1,0 +1,140 @@
+/* Iris shared tokens. Light and dark are defined in pairs; values live
+   only here, DESIGN.md names them. Family baseline: design-standard.md §4. */
+
+/* Light is the base; dark follows the system unless a preview forces it. */
+:root, :root[data-theme="light"] {
+  color-scheme: light;
+  --font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+
+  --fs-caption: 12px;
+  --fs-label: 13px;
+  --fs-body: 14px;
+  --fs-group: 18px;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+
+  --r-inline: 4px;
+  --r-control: 8px;
+  --r-panel: 12px;
+
+  --dur-fast: 120ms;
+  --dur-move: 200ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  --canvas: #f6f5f2;
+  --surface: #ffffff;
+  --surface-sunken: #ecebe7;
+  --text: #1f1d1a;
+  --text-muted: #6b675f;
+  --border: #d9d6cf;
+  --accent: #5b4fc4;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(91, 79, 196, 0.12);
+  --focus: #5b4fc4;
+  --danger: #b3261e;
+  --danger-soft: rgba(179, 38, 30, 0.10);
+  --success: #2e7d4f;
+  --scrim: rgba(20, 18, 24, 0.35);
+  --selection: rgba(91, 79, 196, 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --canvas: #17171a;
+    --surface: #202024;
+    --surface-sunken: #121214;
+    --text: #ececec;
+    --text-muted: #a09ea0;
+    --border: #3a3a40;
+    --accent: #9a8ff0;
+    --accent-fg: #14121c;
+    --accent-soft: rgba(154, 143, 240, 0.20);
+    --focus: #9a8ff0;
+    --danger: #ff8a80;
+    --danger-soft: rgba(255, 138, 128, 0.14);
+    --success: #7fd1a0;
+    --scrim: rgba(0, 0, 0, 0.30);
+    --selection: rgba(154, 143, 240, 0.28);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #17171a;
+  --surface: #202024;
+  --surface-sunken: #121214;
+  --text: #ececec;
+  --text-muted: #a09ea0;
+  --border: #3a3a40;
+  --accent: #9a8ff0;
+  --accent-fg: #14121c;
+  --accent-soft: rgba(154, 143, 240, 0.20);
+  --focus: #9a8ff0;
+  --danger: #ff8a80;
+  --danger-soft: rgba(255, 138, 128, 0.14);
+  --success: #7fd1a0;
+  --scrim: rgba(0, 0, 0, 0.30);
+  --selection: rgba(154, 143, 240, 0.28);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--canvas);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+}
+
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* Preview harness chrome (not product UI). */
+.harness {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  align-items: center;
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.harness h1 { font-size: var(--fs-group); font-weight: 600; margin: 0 var(--sp-4) 0 0; }
+.harness .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-control); overflow: hidden; }
+.harness .seg button {
+  font: inherit; color: var(--text-muted); background: transparent; border: 0;
+  padding: 6px 12px; cursor: pointer; min-height: 32px;
+}
+.harness .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); }
+.harness .seg button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.harness .note { color: var(--text-muted); font-size: var(--fs-caption); width: 100%; }
+
+.stage {
+  position: relative;
+  height: 560px;
+  margin: var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  overflow: hidden;
+  background:
+    linear-gradient(135deg, rgba(91,79,196,0.08), transparent 60%),
+    var(--surface);
+}
+.stage .doc {
+  max-width: 62ch;
+  margin: var(--sp-6) auto;
+  padding: 0 var(--sp-6);
+  color: var(--text-muted);
+}
+.stage .doc h2 { color: var(--text); font-size: var(--fs-group); font-weight: 600; margin: 0 0 var(--sp-2); }
