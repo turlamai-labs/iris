@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+### Changed
+
+- The BGRA→ARGB channel swap before PNG encoding uses unchecked byte
+  accessors and is exported as `bgra->argb!` (#5). Output is
+  byte-identical. Measured on the dev machine: the swap of a whole
+  8640×4440 desktop went from ~330 ms to ~130 ms, a 2560×1440 frame
+  takes ~13 ms. The PNG encode itself (`racket/draw` `save-file`) is
+  the larger share of a whole-desktop write (~2.1 s for 38 M pixels) and
+  is unchanged. `racket/tests/png-test.rkt` compares the swap and the
+  written PNG against the reference implementation and fails if a
+  1440p swap takes over a second.
+
 ### Added
 
 - Capture engine on Windows: monitors, top-level windows, and capture of a
