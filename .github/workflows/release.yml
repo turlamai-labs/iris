@@ -1,0 +1,193 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+# One release pipeline per tag at a time; never cancel a publishing run.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Single pin source for every Rivet reference in this file (same value as
+  # native.yml / ci.yml). Pinned to the commit whose updater delegates
+  # transport to Waybill; bump all three together.
+  RIVET_PIN: cb4ce9b573466420
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  validate:
+    name: Validate release tag and signing key
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install Racket
+        uses: Bogdanp/setup-racket@v1.16
+        with:
+          version: '9.3'
+          distribution: full
+      - name: Install Rivet (pinned) and crypto
+        shell: bash
+        run: |
+          raco pkg install --auto --no-docs "https://github.com/turlamai/rivet.git#${{ env.RIVET_PIN }}" crypto
+      - name: Check release tag against the version single source
+        shell: bash
+        run: |
+          [[ "$GITHUB_REF" == refs/tags/v* ]] || { echo "::error::Release requires a version tag"; exit 1; }
+          bash scripts/check-release-version.sh "$GITHUB_REF_NAME"
+      # Fail closed BEFORE the expensive build: the key must exist and be
+      # the pair of the public key embedded in racket/iris/update.rkt, or
+      # the feed would be unverifiable by every installed client.
+      - name: Verify the release key matches the updater trust root
+        shell: bash
+        env:
+          UPDATE_ED25519_PRIVATE_KEY_B64: ${{ secrets.UPDATE_ED25519_PRIVATE_KEY_B64 }}
+        run: racket scripts/check-update-signing-key.rkt
+
+  windows:
+    name: Windows host (x64)
+    needs: validate
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Racket
+        uses: Bogdanp/setup-racket@v1.16
+        with:
+          architecture: x64
+          version: '9.3'
+          distribution: full
+      - name: Install Rivet (pinned)
+        shell: bash
+        run: raco pkg install --auto --no-docs "https://github.com/turlamai/rivet.git#${{ env.RIVET_PIN }}"
+      - name: Install WiX (v5; rivet's MSI toolchain)
+        shell: bash
+        run: dotnet tool install --global wix --version 5.0.2
+      - name: Install crypto (updater dependency)
+        shell: bash
+        run: raco pkg install --auto --no-docs crypto
+      - name: Install shared MCP transport (pinned, same as ci.yml)
+        shell: bash
+        run: raco pkg install --auto --no-docs --skip-installed 'https://github.com/turlamai/mcp-stdio.git#daa11419a56ca9f8a49c6b1673306c0fe9301fdd'
+      - name: Release (MSI + portable zip; the signed feed is built in the publish job)
+        shell: pwsh
+        run: raco rivet release --without-updates --development
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/iris-*
+          if-no-files-found: error
+
+  release:
+    name: Publish
+    needs: windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Racket
+        uses: Bogdanp/setup-racket@v1.16
+        with:
+          version: '9.3'
+          distribution: full
+      - name: Install Rivet (pinned) and crypto
+        shell: bash
+        run: |
+          raco pkg install --auto --no-docs "https://github.com/turlamai/rivet.git#${{ env.RIVET_PIN }}" crypto
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows
+          path: dist
+      - name: Per-asset .sha256 sidecars
+        shell: bash
+        run: |
+          cd dist
+          for f in iris-*; do
+            case "$f" in
+              *.sha256) ;;
+              *) [ -f "$f" ] || continue; [ -f "$f.sha256" ] || sha256sum "$f" > "$f.sha256" ;;
+            esac
+          done
+      # Fail-closed: no key, no release. The updater authenticates the
+      # wrapper signature before parsing anything, so shipping without the
+      # feed strands every installed copy on "cannot verify updates".
+      - name: Sign the update feed (update-manifest.json)
+        shell: bash
+        env:
+          UPDATE_ED25519_PRIVATE_KEY_B64: ${{ secrets.UPDATE_ED25519_PRIVATE_KEY_B64 }}
+        run: |
+          if [ -z "${UPDATE_ED25519_PRIVATE_KEY_B64:-}" ]; then
+            echo "::error::UPDATE_ED25519_PRIVATE_KEY_B64 is not set — refusing to publish without a signed feed"
+            exit 1
+          fi
+          keyder="$(mktemp /tmp/iris-key-XXXXXX)"
+          printf '%s' "$UPDATE_ED25519_PRIVATE_KEY_B64" | base64 -d > "$keyder"
+          bash scripts/make-update-manifest.sh "${{ github.ref_name }}" dist "$keyder"
+          rm -f "$keyder"
+      - name: Verify the published feed against the embedded trust root
+        shell: bash
+        run: racket scripts/verify-update-feed.rkt dist/update-manifest.json
+      - name: Stage and checksum the release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p public
+          for suffix in windows-x64.zip windows-x64.msi; do
+            name="iris-$VERSION-$suffix"
+            test -s "dist/$name" || { echo "::error::Missing or empty $name"; exit 1; }
+            cp "dist/$name" "public/$name"
+            cp "dist/$name.sha256" "public/$name.sha256"
+          done
+          cp dist/update-manifest.json public/
+          cd public
+          sha256sum iris-* | LC_ALL=C sort -k2 > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          # MSI + portable zip.
+          test "$(grep -c '^' SHA256SUMS)" -eq 2
+      - name: Release notes from this version's changelog
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v v="$VERSION" '
+            index($0, "## [" v "]") == 1 {on=1; next}
+            on && /^## / {exit}
+            on {print}
+          ' CHANGELOG.md > release-notes.md
+          test -s release-notes.md || { echo "::error::Missing changelog section $VERSION"; exit 1; }
+          printf '\n### Distribution and trust\n\n' >> release-notes.md
+          printf '%s\n' 'Iris ships Windows first. Verify downloads with SHA256SUMS; the update manifest is Ed25519-signed and checked by the desktop host before anything is downloaded.' >> release-notes.md
+          printf '%s\n' 'Windows installers have no publisher signature; SmartScreen may warn.' >> release-notes.md
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          if gh release view "$GITHUB_REF_NAME" -R turlamai/iris >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" -R turlamai/iris --notes-file release-notes.md
+            gh release upload "$GITHUB_REF_NAME" public/* --clobber -R turlamai/iris
+          else
+            gh release create "$GITHUB_REF_NAME" public/* \
+              -R turlamai/iris \
+              --title "Iris $VERSION" \
+              --notes-file release-notes.md
+          fi
+          gh release view "$GITHUB_REF_NAME" -R turlamai/iris --json assets --jq '.assets[].name' |
+            while IFS= read -r name; do
+              if [ ! -f "public/$name" ]; then
+                gh release delete-asset "$GITHUB_REF_NAME" "$name" --yes -R turlamai/iris
+              fi
+            done
+      - name: Attest public build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: public/*
