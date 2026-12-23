@@ -25,6 +25,7 @@
          net/base64
          rivet/distribution
          racket/file
+         racket/list
          racket/path
          racket/string
          "paths.rkt"
@@ -117,6 +118,23 @@
 ;; Exactly one integer key may exist in updater-state.json — the one-key
 ;; whitelist keeps a corrupt or hand-edited file from growing product
 ;; data into the updater store.
+;; make-parent-directory* only created the first missing level on the
+;; Windows hosts this ran on (path-only walks did not terminate for
+;; directory paths), so each level is created explicitly; a lost race
+;; (another thread created the level first) is not an error.
+(define (parent-directory dir)
+  (define parts (explode-path dir))
+  (and (>= (length parts) 2)
+       (apply build-path (drop-right parts 1))))
+
+(define (ensure-directory* dir)
+  (unless (directory-exists? dir)
+    (define parent (parent-directory dir))
+    (when parent (ensure-directory* parent))
+    (with-handlers ([exn:fail:filesystem? (lambda (_) (void))])
+      (unless (directory-exists? dir)
+        (make-directory dir)))))
+
 (define (updater-state-path)
   (build-path (data-dir) "updater-state.json"))
 
@@ -136,7 +154,7 @@
         (hasheq)))
   (define path (updater-state-path))
   (with-handlers ([exn:fail:filesystem? (lambda (_) (void))])
-    (make-parent-directory* path)
+    (ensure-directory* (parent-directory path))
     (call-with-output-file path
       #:exists 'truncate/replace
       (lambda (out) (write clean out)))))
