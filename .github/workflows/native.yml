@@ -25,7 +25,7 @@ jobs:
           distribution: full
           variant: CS
           version: '9.3'
-      - run: raco pkg install --auto --no-docs 'https://github.com/turlamai/rivet.git#cb4ce9b573466420' crypto
+      - run: raco pkg install --auto --no-docs 'https://github.com/turlamai-labs/rivet.git#cb4ce9b573466420' crypto
       - run: raco rivet doctor
       - run: raco rivet schema check rivet-schema.json
       # Builds the host once with the full compiler log on display; the

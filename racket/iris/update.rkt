@@ -75,7 +75,7 @@
 ;; The moving "latest" release asset. Tests point the base elsewhere so no
 ;; test touches the network.
 (define default-update-base-url
-  "https://github.com/turlamai/iris/releases/latest/download")
+  "https://github.com/turlamai-labs/iris/releases/latest/download")
 (define current-update-base-url (make-parameter #f))
 
 ;; $IRIS_UPDATE_MANIFEST overrides the whole feed URL (test seam; must be

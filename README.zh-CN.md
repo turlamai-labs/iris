@@ -89,7 +89,7 @@ $ racket racket/cli.rkt capture --title "notes.md" --out C:\tmp\notes.png
 
 ## 安装（Windows）
 
-发布产物在 [releases 页面](https://github.com/turlamai/iris/releases)，两个文件装的是同一个引擎：
+发布产物在 [releases 页面](https://github.com/turlamai-labs/iris/releases)，两个文件装的是同一个引擎：
 
 - `iris-<版本>-windows-x64.msi`：安装包，开始菜单里的入口启动热键程序。
 - `iris-<版本>-windows-x64.zip`：免安装，解压到任意目录直接运行 `Iris.exe`，不写注册表。
@@ -106,10 +106,10 @@ Windows 安装包没有发行商签名，首次运行 SmartScreen 可能提示�
 
 一个小 Windows 程序把同一个引擎包给键盘用：按 **Ctrl + Alt + A**，在任意显示器上拖一个矩形，松开后按 `Enter`（或 `C`）把 PNG 复制到剪贴板并存到 `%TEMP%\iris\capture-<时间戳>.png`；`S` 只保存，`Esc` 取消。拖动时尺寸徽标显示的是物理像素。文件名和几何信息与 `iris capture --region` 截同一块矩形的结果一致。程序已在运行时再带 `--capture` 启动一次，会让现有实例弹出覆盖层，方便其他工具绑定热键。
 
-在 Windows 上用 [Rivet](https://github.com/turlamai/rivet) 和 Visual Studio 2022（C++ 桌面工作负载、Windows App SDK）构建：
+在 Windows 上用 [Rivet](https://github.com/turlamai-labs/rivet) 和 Visual Studio 2022（C++ 桌面工作负载、Windows App SDK）构建：
 
 ```
-raco pkg install --auto --no-docs https://github.com/turlamai/rivet.git#cb4ce9b573466420
+raco pkg install --auto --no-docs https://github.com/turlamai-labs/rivet.git#cb4ce9b573466420
 raco rivet build        # 产物：.rivet/stage/RivetHost.exe
 ```
 
@@ -118,8 +118,8 @@ raco rivet build        # 产物：.rivet/stage/RivetHost.exe
 需要 Racket 9.x（CS）。引擎不需要 C 编译器——Windows 后端是纯 FFI。桌面程序另外需要上面的 Rivet 工具链。
 
 ```
-raco pkg install --auto --no-docs https://github.com/turlamai/mcp-stdio.git \
-  https://github.com/turlamai/rivet.git#cb4ce9b573466420 crypto
+raco pkg install --auto --no-docs https://github.com/turlamai-labs/mcp-stdio.git \
+  https://github.com/turlamai-labs/rivet.git#cb4ce9b573466420 crypto
 raco test racket/tests
 racket scripts/mcp-smoke.rkt
 raco test tests/           # Windows：真实截一张 16 × 16 的 PNG

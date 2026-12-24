@@ -37,7 +37,7 @@ jobs:
       - name: Install Rivet (pinned) and crypto
         shell: bash
         run: |
-          raco pkg install --auto --no-docs "https://github.com/turlamai/rivet.git#${{ env.RIVET_PIN }}" crypto
+          raco pkg install --auto --no-docs "https://github.com/turlamai-labs/rivet.git#${{ env.RIVET_PIN }}" crypto
       - name: Check release tag against the version single source
         shell: bash
         run: |
@@ -66,7 +66,7 @@ jobs:
           distribution: full
       - name: Install Rivet (pinned)
         shell: bash
-        run: raco pkg install --auto --no-docs "https://github.com/turlamai/rivet.git#${{ env.RIVET_PIN }}"
+        run: raco pkg install --auto --no-docs "https://github.com/turlamai-labs/rivet.git#${{ env.RIVET_PIN }}"
       - name: Install WiX (v5; rivet's MSI toolchain)
         shell: bash
         run: dotnet tool install --global wix --version 5.0.2
@@ -75,7 +75,7 @@ jobs:
         run: raco pkg install --auto --no-docs crypto
       - name: Install shared MCP transport (pinned, same as ci.yml)
         shell: bash
-        run: raco pkg install --auto --no-docs --skip-installed 'https://github.com/turlamai/mcp-stdio.git#daa11419a56ca9f8a49c6b1673306c0fe9301fdd'
+        run: raco pkg install --auto --no-docs --skip-installed 'https://github.com/turlamai-labs/mcp-stdio.git#daa11419a56ca9f8a49c6b1673306c0fe9301fdd'
       - name: Release (MSI + portable zip; the signed feed is built in the publish job)
         shell: pwsh
         run: raco rivet release --without-updates --development
@@ -99,7 +99,7 @@ jobs:
       - name: Install Rivet (pinned) and crypto
         shell: bash
         run: |
-          raco pkg install --auto --no-docs "https://github.com/turlamai/rivet.git#${{ env.RIVET_PIN }}" crypto
+          raco pkg install --auto --no-docs "https://github.com/turlamai-labs/rivet.git#${{ env.RIVET_PIN }}" crypto
       - uses: actions/download-artifact@v7
         with:
           name: windows
@@ -172,19 +172,19 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
-          if gh release view "$GITHUB_REF_NAME" -R turlamai/iris >/dev/null 2>&1; then
-            gh release edit "$GITHUB_REF_NAME" -R turlamai/iris --notes-file release-notes.md
-            gh release upload "$GITHUB_REF_NAME" public/* --clobber -R turlamai/iris
+          if gh release view "$GITHUB_REF_NAME" -R turlamai-labs/iris >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" -R turlamai-labs/iris --notes-file release-notes.md
+            gh release upload "$GITHUB_REF_NAME" public/* --clobber -R turlamai-labs/iris
           else
             gh release create "$GITHUB_REF_NAME" public/* \
-              -R turlamai/iris \
+              -R turlamai-labs/iris \
               --title "Iris $VERSION" \
               --notes-file release-notes.md
           fi
-          gh release view "$GITHUB_REF_NAME" -R turlamai/iris --json assets --jq '.assets[].name' |
+          gh release view "$GITHUB_REF_NAME" -R turlamai-labs/iris --json assets --jq '.assets[].name' |
             while IFS= read -r name; do
               if [ ! -f "public/$name" ]; then
-                gh release delete-asset "$GITHUB_REF_NAME" "$name" --yes -R turlamai/iris
+                gh release delete-asset "$GITHUB_REF_NAME" "$name" --yes -R turlamai-labs/iris
               fi
             done
       - name: Attest public build provenance

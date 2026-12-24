@@ -107,7 +107,7 @@ with the same `code` as the CLI.
 
 ## Install (Windows)
 
-Released builds live on the [releases page](https://github.com/turlamai/iris/releases). Two assets carry the same engine:
+Released builds live on the [releases page](https://github.com/turlamai-labs/iris/releases). Two assets carry the same engine:
 
 - `iris-<version>-windows-x64.msi` — installer; the Start menu entry starts the hotkey app.
 - `iris-<version>-windows-x64.zip` — portable; unpack anywhere and run `Iris.exe`, nothing is registered.
@@ -131,11 +131,11 @@ and geometry match what `iris capture --region` produces for the same
 rectangle. Starting the app a second time with `--capture` opens the
 overlay in the running instance, so the hotkey can be bound by other tools.
 
-Build it on Windows with [Rivet](https://github.com/turlamai/rivet) and
+Build it on Windows with [Rivet](https://github.com/turlamai-labs/rivet) and
 Visual Studio 2022 (C++ desktop workload, Windows App SDK):
 
 ```
-raco pkg install --auto --no-docs https://github.com/turlamai/rivet.git#cb4ce9b573466420
+raco pkg install --auto --no-docs https://github.com/turlamai-labs/rivet.git#cb4ce9b573466420
 raco rivet build        # output: .rivet/stage/RivetHost.exe
 ```
 
@@ -146,8 +146,8 @@ backend is pure FFI. The desktop app additionally needs the Rivet toolchain
 above.
 
 ```
-raco pkg install --auto --no-docs https://github.com/turlamai/mcp-stdio.git \
-  https://github.com/turlamai/rivet.git#cb4ce9b573466420 crypto
+raco pkg install --auto --no-docs https://github.com/turlamai-labs/mcp-stdio.git \
+  https://github.com/turlamai-labs/rivet.git#cb4ce9b573466420 crypto
 raco test racket/tests
 racket scripts/mcp-smoke.rkt
 raco test tests/           # Windows: captures a 16 × 16 PNG once

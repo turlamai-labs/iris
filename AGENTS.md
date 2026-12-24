@@ -32,7 +32,7 @@
 - `tests/smoke.rkt` — 宿主后端冒烟：真实截一小块并读回结果
 - `scripts/` — `mcp-smoke.rkt` 真实 MCP 冒烟，`check-release-version.sh` 版本门禁；发布六件套：`update-keys.sh` 换签名钥，`check-update-signing-key.rkt` 签名钥与内置公钥对账，`make-update-manifest.sh` 签更新清单，`verify-update-feed.rkt` 发布前复核清单
 - `design/` — 设计契约与静态预览（先于界面实现）
-- `site/` — 产品站 iris.jrtx.site，按 site-kit 骨架；改站点先读 `turlamai/site-kit` 的 README，资产用 `sync.sh` 同步、`check-site.py` 检查
+- `site/` — 产品站 iris.jrtx.site，按 site-kit 骨架；改站点先读 `turlamai-labs/site-kit` 的 README，资产用 `sync.sh` 同步、`check-site.py` 检查
 - `docs/OPERATIONS.md` — 操作、错误码与坐标约定
 
 ## 完成门禁
