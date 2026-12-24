@@ -46,9 +46,9 @@ jobs:
           version: '9.3'
       - name: Install Rivet (pinned) and crypto for the updater tests
         shell: bash
-        run: raco pkg install --auto --no-docs 'https://github.com/turlamai/rivet.git#${{ env.RIVET_PIN }}' crypto
+        run: raco pkg install --auto --no-docs 'https://github.com/turlamai-labs/rivet.git#${{ env.RIVET_PIN }}' crypto
       - name: Install shared MCP transport (pinned)
-        run: raco pkg install --auto --no-docs --skip-installed 'https://github.com/turlamai/mcp-stdio.git#daa11419a56ca9f8a49c6b1673306c0fe9301fdd'
+        run: raco pkg install --auto --no-docs --skip-installed 'https://github.com/turlamai-labs/mcp-stdio.git#daa11419a56ca9f8a49c6b1673306c0fe9301fdd'
       - name: Compile entry points
         run: raco make racket/cli.rkt racket/mcp.rkt
       - name: Operation table against the fake adapter (no desktop needed)

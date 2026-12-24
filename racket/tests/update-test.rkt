@@ -41,7 +41,7 @@
   (check-true (u:update-configured?))
   (check-true (pk-key? (u:embedded-public-key)))
   (check-equal? (u:manifest-url)
-                "https://github.com/turlamai/iris/releases/latest/download/update-manifest.json")
+                "https://github.com/turlamai-labs/iris/releases/latest/download/update-manifest.json")
   (check-equal?
    (parameterize ([u:current-update-base-url "https://feed.test/iris/"])
      (u:manifest-url))

@@ -73,7 +73,7 @@ KEY_ID="$(sed -n 's/^(define update-key-id "\([^"]*\)".*/\1/p' racket/iris/updat
   echo "error: could not read application id/build/key id" >&2
   exit 1
 }
-BASE_URL="${RELEASE_ASSET_BASE_URL:-https://github.com/turlamai/iris/releases/download/$TAG}"
+BASE_URL="${RELEASE_ASSET_BASE_URL:-https://github.com/turlamai-labs/iris/releases/download/$TAG}"
 
 # Artifact specs are <platform>:<arch>:<installer>:<file>; keep the file
 # relative to the repo root so a Windows drive colon cannot be mistaken
