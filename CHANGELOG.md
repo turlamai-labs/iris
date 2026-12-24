@@ -5,6 +5,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+### Added
+
+- Online update engine for the desktop host (#4): `update-check`,
+  `update-download` and `update-state` RPCs on top of
+  `rivet/distribution` (transport via Waybill). The feed is Ed25519-signed
+  and verified against the public key built into the app before anything is
+  parsed or downloaded; downloads are checked against the signed SHA-256
+  and staged under the data directory. The host's update button follows the
+  next design round; the engine routes are ready.
+- Release pipeline (`release.yml`): tag `v*` builds the MSI and the portable
+  zip, signs `update-manifest.json` and publishes it with SHA256SUMS. The
+  pipeline refuses to run without the signing key or when the key does not
+  match the embedded public key (`scripts/check-update-signing-key.rkt`).
+- `scripts/update-keys.sh` (key generation, prints the public half only),
+  `scripts/make-update-manifest.sh`, `scripts/verify-update-feed.rkt`.
+- README install section with asset names, checksum verification and the
+  update trust model.
+
+### Changed
+
+- Rivet pin moved from v0.17.0 to cb4ce9b5 in `native.yml`, `ci.yml` and
+  `release.yml`: its updater delegates HTTPS, timeouts and digest checks to
+  Waybill. Artifact downloads now require HTTPS.
+
 ### Changed
 
 - The BGRA→ARGB channel swap before PNG encoding uses unchecked byte

@@ -105,6 +105,21 @@ with the same `code` as the CLI.
 | macOS | Planned (ScreenCaptureKit, screen-recording permission). The engine loads a stub today and reports `unsupported`. |
 | Linux | Not planned until the Linux desktop story is stable. |
 
+## Install (Windows)
+
+Released builds live on the [releases page](https://github.com/turlamai/iris/releases). Two assets carry the same engine:
+
+- `iris-<version>-windows-x64.msi` — installer; the Start menu entry starts the hotkey app.
+- `iris-<version>-windows-x64.zip` — portable; unpack anywhere and run `Iris.exe`, nothing is registered.
+
+Every asset ships with a `.sha256` sidecar and the release also carries `SHA256SUMS`:
+
+```
+sha256sum --check SHA256SUMS
+```
+
+Windows installers have no publisher signature, so SmartScreen may warn on first launch. Updates: the app checks the release feed on start and only installs a package whose Ed25519 signature matches the key built into the app, then verifies the download's SHA-256 before handing it to the installer. Nothing is installed without your confirmation.
+
 ## Desktop app (Windows)
 
 A small Windows app wraps the same engine for the keyboard: press
@@ -120,7 +135,7 @@ Build it on Windows with [Rivet](https://github.com/turlamai/rivet) and
 Visual Studio 2022 (C++ desktop workload, Windows App SDK):
 
 ```
-raco pkg install --auto --no-docs https://github.com/turlamai/rivet.git#v0.17.0
+raco pkg install --auto --no-docs https://github.com/turlamai/rivet.git#cb4ce9b573466420
 raco rivet build        # output: .rivet/stage/RivetHost.exe
 ```
 
@@ -131,14 +146,21 @@ backend is pure FFI. The desktop app additionally needs the Rivet toolchain
 above.
 
 ```
-raco pkg install --auto --no-docs https://github.com/turlamai/mcp-stdio.git
+raco pkg install --auto --no-docs https://github.com/turlamai/mcp-stdio.git \
+  https://github.com/turlamai/rivet.git#cb4ce9b573466420 crypto
 raco test racket/tests
 racket scripts/mcp-smoke.rkt
 raco test tests/           # Windows: captures a 16 × 16 PNG once
 ```
 
 `racket/tests/` runs against a fake adapter and needs no desktop session.
+`racket/tests/update-test.rkt` exercises the update trust chain offline.
 `scripts/mcp-smoke.rkt` drives the real MCP server over an in-process pipe.
+Releasing: push a `v<version>` tag; `release.yml` builds the MSI and the
+portable zip, signs `update-manifest.json` with the key in
+`UPDATE_ED25519_PRIVATE_KEY_B64` and refuses to publish without it
+(`scripts/make-update-manifest.sh`, `scripts/verify-update-feed.rkt`).
+Key rotation: `scripts/update-keys.sh`.
 
 ## License
 

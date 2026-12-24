@@ -9,10 +9,32 @@
 (require rivet/backend
          (file "../racket/iris/platform.rkt")
          (file "../racket/iris/ops.rkt")
-         (file "../racket/iris/platform/current.rkt"))
+         (file "../racket/iris/platform/current.rkt")
+         (file "../racket/iris/update.rkt")
+         (file "../racket/iris/version.rkt"))
 
 (provide start
          run-capture)  ; also called directly by the smoke test
+
+;; Update check result. `status` is one of up-to-date | available |
+;; unavailable | failed: the host must word "no update" and "cannot verify
+;; right now" differently. Optional slots travel as void on the wire.
+(define-record UpdateCheck ([status : String]
+                           [error : (Optional String)]
+                           [currentVersion : String]
+                           [availableVersion : (Optional String)]
+                           [build : (Optional Int64)]
+                           [publishedAt : (Optional String)]
+                           [installer : (Optional String)]
+                           [sizeBytes : (Optional Int64)]))
+
+;; Polled by the host while a download runs.
+;; phase: idle | checking | downloading | downloaded | error.
+(define-record UpdateState ([phase : String]
+                           [percent : Int64]
+                           [message : (Optional String)]
+                           [downloadedPath : (Optional String)]
+                           [availableVersion : (Optional String)]))
 
 ;; What the host gets back. `error` is empty on success; otherwise it is the
 ;; Iris error code (`invalid-region`, `capture-failed`, ...) so the host can
@@ -36,6 +58,41 @@
 
 (define (failure code)
   (CaptureResult #f "" 0 0 0 0 "" 0 "" code))
+
+;; ---------- update (engine routes; the host's button/banner follows the
+;; ---------- design prototype) --------------------------------------------
+
+(define (optional-string v) (if (and v (string? v)) v (void)))
+
+(define-rpc (update-check : UpdateCheck)
+  (define r (update-check-result iris-version))
+  (define c (current-candidate))
+  (define artifact (and c (hash-ref c 'artifact)))
+  (define reason
+    (and (memq (car r) '(failed unavailable)) (cadr r)))
+  (UpdateCheck (symbol->string (car r))
+               (optional-string reason)
+               iris-version
+               (optional-string (hash-ref (update-state-snapshot) 'availableVersion #f))
+               (if c (hash-ref c 'build) (void))
+               (optional-string (and c (hash-ref c 'publishedAt #f)))
+               (optional-string
+                (and artifact (symbol->string (hash-ref artifact 'installer))))
+               (if artifact (hash-ref artifact 'size) (void))))
+
+(define-rpc (update-download : Void)
+  ;; A pre-spawn refusal (no candidate, already running) is reported the
+  ;; same way as a worker failure: through the state, never as an RPC error.
+  (with-handlers ([exn:fail? (lambda (e) (set-update-error! (exn-message e)))])
+    (start-download!)))
+
+(define-rpc (update-state : UpdateState)
+  (define s (update-state-snapshot))
+  (UpdateState (hash-ref s 'phase)
+               (hash-ref s 'percent)
+               (optional-string (hash-ref s 'message #f))
+               (optional-string (hash-ref s 'downloadedPath #f))
+               (optional-string (hash-ref s 'availableVersion #f))))
 
 ;; A failed capture must never escape as a raw exception: the host shows
 ;; the code, so everything is folded into a result.
