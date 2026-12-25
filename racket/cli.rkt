@@ -8,7 +8,9 @@
 ;;   iris monitors
 ;;   iris windows [--title SUBSTRING]
 ;;   iris capture [--window ID | --title SUBSTRING | --monitor ID | --region X,Y,W,H]
-;;                [--out FILE]
+;;                [--out FILE] [--shapes JSON|@FILE]
+;;   iris annotate --path FILE --shapes JSON|@FILE [--out FILE]
+;;   iris color --at X,Y
 ;;   iris operations [--schema]
 ;;
 ;; Exit codes: 0 ok; 2 usage or invalid argument; 3 target not found,
@@ -18,6 +20,7 @@
 (module+ main
   (require racket/cmdline
            json
+           racket/file
            racket/format
            racket/list
            racket/string
@@ -60,9 +63,11 @@
      "Usage:\n"
      "  iris monitors                  list displays (bounds in physical pixels)\n"
      "  iris windows [--title S]       list top-level windows, optionally filtered\n"
-     "  iris capture [target] [--out FILE]\n"
+     "  iris capture [target] [--out FILE] [--shapes JSON|@FILE]\n"
      "      target: --window ID | --title S | --monitor ID | --region X,Y,W,H\n"
-     "      no target captures the whole desktop\n"
+     "      no target captures the whole desktop; --shapes draws onto the result\n"
+     "  iris annotate --path FILE --shapes JSON|@FILE [--out FILE]\n"
+     "  iris color --at X,Y               one pixel as #RRGGBB\n"
      "  iris operations [--schema]     list operations; --schema adds input schemas\n"
      "  iris version\n"))
 
@@ -103,6 +108,27 @@
     (hasheq 'x (list-ref nums 0) 'y (list-ref nums 1)
             'width (list-ref nums 2) 'height (list-ref nums 3)))
 
+  (define (parse-point s)
+    (define parts (string-split s ","))
+    (define nums (map (lambda (p) (string->number (string-trim p))) parts))
+    (unless (and (= 2 (length nums)) (andmap exact-integer? nums))
+      (fail-usage (format "--at expects X,Y in physical pixels, got ~s" s)))
+    (list->vector nums))
+
+  ;; --shapes takes a JSON array, or @FILE holding one.
+  (define (parse-shapes s)
+    (define text
+      (if (string-prefix? s "@")
+          (with-handlers ([exn:fail? (lambda (e)
+                                       (fail-usage (format "cannot read ~a: ~a" s (exn-message e))))])
+            (file->string (substring s 1)))
+          s))
+    (with-handlers ([exn:fail? (lambda (e)
+                                 (fail-usage (format "--shapes is not JSON: ~a" (exn-message e))))])
+      (define j (read-json (open-input-string text)))
+      (unless (list? j) (fail-usage "--shapes must be a JSON array of shape objects"))
+      j))
+
   (define argv (vector->list (current-command-line-arguments)))
   (when (zero? (length argv))
     (fail-usage "missing command"))
@@ -137,7 +163,9 @@
       ;; A digits-only --monitor value is an index into the monitors list;
       ;; anything else is a monitor id such as \\.\DISPLAY2.
       [(monitor) (if (regexp-match? #px"^\\d+$" v) (string->number v) v)]
-      [(rect) (parse-region v)]))
+      [(rect) (parse-region v)]
+      [(shapes) (parse-shapes v)]
+      [(point) (parse-point v)]))
 
   (case (string->symbol command)
     [(monitors)
@@ -147,14 +175,31 @@
       (define opts (collect-options '(("--title" title string))))
       (run 'windows opts)]
     [(capture)
-      (define opts (collect-options (append targets (list (list "--out" 'out 'string)))))
+      (define opts (collect-options (append targets
+                                           (list (list "--out" 'out 'string)
+                                                 (list "--shapes" 'shapes 'shapes)))))
       (define given (for/list ([t (in-list targets)] #:when (hash-has-key? opts (cadr t))) (car t)))
       (when (> (length given) 1)
         (fail-usage (format "choose one target, not ~a" (string-join given " and "))))
       (for ([t (in-list targets)]
             #:when (hash-has-key? opts (cadr t)))
         (hash-set! opts (cadr t) (coerce (caddr t) (hash-ref opts (cadr t)))))
+      (when (hash-has-key? opts 'shapes)
+        (hash-set! opts 'shapes (parse-shapes (hash-ref opts 'shapes))))
       (run 'capture opts)]
+    [(annotate)
+      (define opts (collect-options '(("--path" path string)
+                                     ("--shapes" shapes shapes)
+                                     ("--out" out string))))
+      (unless (hash-has-key? opts 'path) (fail-usage "annotate needs --path FILE"))
+      (unless (hash-has-key? opts 'shapes) (fail-usage "annotate needs --shapes JSON"))
+      (hash-set! opts 'shapes (parse-shapes (hash-ref opts 'shapes)))
+      (run 'annotate opts)]
+    [(color)
+      (define opts (collect-options '(("--at" at point))))
+      (unless (hash-has-key? opts 'at) (fail-usage "color needs --at X,Y"))
+      (define p (parse-point (hash-ref opts 'at)))
+      (run 'color (hasheq 'x (vector-ref p 0) 'y (vector-ref p 1)))]
     [(operations)
       (unless (or (null? rest) (equal? rest '("--schema")))
         (fail-usage "operations takes no options except --schema"))

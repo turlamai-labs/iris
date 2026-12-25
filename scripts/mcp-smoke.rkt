@@ -45,7 +45,8 @@
 
 (define listed (request "tools/list" (hasheq)))
 (define names (map (lambda (t) (hash-ref t 'name)) (hash-ref (hash-ref listed 'result) 'tools)))
-(unless (equal? names '("iris_monitors" "iris_windows" "iris_capture"))
+;; The tools are the operation table, in table order.
+(unless (equal? names '("iris_monitors" "iris_windows" "iris_capture" "iris_annotate" "iris_color"))
   (error "mcp-smoke: unexpected tool list ~a" names))
 
 (define monitors (request "tools/call" (hasheq 'name "iris_monitors" 'arguments (hasheq))))

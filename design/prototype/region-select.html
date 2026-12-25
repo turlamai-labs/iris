@@ -50,10 +50,11 @@
     pointer-events: none;
   }
 
-  /* Toolbar after release: one primary action, the rest quiet. */
+  /* Toolbar after release: tools on one row, one primary action and the rest quiet on the next. */
   .toolbar {
     position: absolute;
     display: flex;
+    flex-direction: column;
     gap: var(--sp-1);
     padding: var(--sp-1);
     background: var(--surface);
@@ -61,6 +62,17 @@
     border-radius: var(--r-control);
     box-shadow: 0 6px 24px rgba(0,0,0,0.18);
   }
+  .toolbar .tools, .toolbar .actions { display: flex; align-items: center; gap: 2px; }
+  .toolbar .actions { padding-top: var(--sp-1); border-top: 1px solid var(--border); }
+  .toolbar .btn { min-height: 30px; padding: 0 10px; }
+  .toolbar .btn.tool.is-active { background: var(--accent); color: var(--accent-fg); }
+  .toolbar .btn.tool.is-active svg { stroke: var(--accent-fg); }
+  .toolbar kbd { margin-left: 4px; font-family: var(--font-mono); font-size: 11px; padding: 0 4px; border-radius: 3px; background: var(--surface-sunken); color: var(--text-muted); }
+  .btn-primary kbd { background: rgba(255,255,255,0.18); color: var(--accent-fg); }
+  .swatches { display: inline-flex; gap: 4px; margin-left: 6px; }
+  .swatch { width: 18px; height: 18px; border-radius: 50%; border: 2px solid transparent; background: var(--c); cursor: pointer; }
+  .swatch.is-active { border-color: var(--text); }
+  .swatch:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
   .toolbar[hidden], .toast[hidden], .selection[hidden], .badge[hidden], .hint[hidden] { display: none; }
   .btn {
     display: inline-flex; align-items: center; gap: 6px;
@@ -127,7 +139,7 @@
     <button type="button" data-theme="light" aria-pressed="false">Light</button>
     <button type="button" data-theme="dark" aria-pressed="false">Dark</button>
   </div>
-  <p class="note">Drag on the stage to select. Release: copy to clipboard and save. <kbd>Esc</kbd> cancels, <kbd>Enter</kbd> saves, <kbd>C</kbd> copies.</p>
+  <p class="note">Drag on the stage to select. Release shows the toolbar: draw with the tools, then copy (<kbd>Enter</kbd>), save (<kbd>S</kbd>) or pin (<kbd>P</kbd>). <kbd>Ctrl+Z</kbd> undoes a shape, <kbd>Esc</kbd> cancels.</p>
 </header>
 
 <div class="stage" id="stage">
@@ -148,18 +160,40 @@
     <div class="hint" id="hint">Drag to select an area <kbd>Esc</kbd> cancel</div>
 
     <div class="toolbar" id="toolbar" hidden role="toolbar" aria-label="Selection actions">
+      <div class="tools" role="group" aria-label="Annotate">
+        <button type="button" class="btn tool" data-tool="rect" title="Rectangle (1)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="1"/></svg>矩形</button>
+        <button type="button" class="btn tool" data-tool="ellipse" title="Ellipse (2)"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="8" ry="6"/></svg>椭圆</button>
+        <button type="button" class="btn tool" data-tool="arrow" title="Arrow (3)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5"/><path d="m12 5 7 0 0 7"/></svg>箭头</button>
+        <button type="button" class="btn tool" data-tool="text" title="Text (4)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M12 6v13"/></svg>文字</button>
+        <button type="button" class="btn tool" data-tool="mosaic" title="Mosaic (5)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4zM4 16h4v4H4zM10 16h4v4h-4zM16 16h4v4h-4z"/></svg>马赛克</button>
+        <button type="button" class="btn tool" data-tool="color" title="Pick colour (6)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 5 7 7-5 5-7-7z"/><path d="M5 19h6"/></svg>取色</button>
+        <button type="button" class="btn" id="b-undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>撤销</button>
+        <span class="swatches" role="group" aria-label="Colour">
+          <button type="button" class="swatch is-active" data-color="#F0433A" style="--c:#F0433A" aria-label="Red"></button>
+          <button type="button" class="swatch" data-color="#FFB020" style="--c:#FFB020" aria-label="Amber"></button>
+          <button type="button" class="swatch" data-color="#22C55E" style="--c:#22C55E" aria-label="Green"></button>
+          <button type="button" class="swatch" data-color="#3B82F6" style="--c:#3B82F6" aria-label="Blue"></button>
+          <button type="button" class="swatch" data-color="#111111" style="--c:#111111" aria-label="Black"></button>
+        </span>
+      </div>
+      <div class="actions">
       <button type="button" class="btn btn-primary" id="b-copy" aria-label="Copy to clipboard">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>
-        Copy
+        复制并保存 <kbd>Enter</kbd>
       </button>
       <button type="button" class="btn" id="b-save" aria-label="Save as PNG">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 21h16"/></svg>
-        Save
+        仅保存 <kbd>S</kbd>
+      </button>
+      <button type="button" class="btn" id="b-pin" aria-label="Pin to screen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 3h6l-1 6 3 3H7l3-3z"/></svg>
+        贴图 <kbd>P</kbd>
       </button>
       <button type="button" class="btn" id="b-cancel" aria-label="Cancel">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-        Cancel
+        取消 <kbd>Esc</kbd>
       </button>
+      </div>
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
@@ -246,9 +280,21 @@
     hint.hidden = true;
     if (action === 'copy') toastAt('success', 'Copied 812 × 406 px', 'iris_capture');
     else if (action === 'save') toastAt('success', 'Saved capture-2026-12-22_10-31-07-412.png', '%TEMP%\\iris');
+    else if (action === 'pin') toastAt('success', 'Pinned 812 × 406 px to the screen · saved capture-2026-12-25_11-02-19-204.png', '%TEMP%\\iris');
     else if (action === 'fail') toastAt('error', 'Could not capture. Nothing was saved.', 'capture-failed');
     setTimeout(reset, 1600);
   }
+
+  // Tool row: the active tool and colour are the whole state; the real
+  // product previews the shapes on the overlay and the engine draws them.
+  let tool = null;
+  document.querySelectorAll('.btn.tool').forEach(b => b.addEventListener('click', () => {
+    tool = tool === b.dataset.tool ? null : b.dataset.tool;
+    document.querySelectorAll('.btn.tool').forEach(x => x.classList.toggle('is-active', x.dataset.tool === tool));
+  }));
+  document.querySelectorAll('.swatch').forEach(s => s.addEventListener('click', () => {
+    document.querySelectorAll('.swatch').forEach(x => x.classList.toggle('is-active', x === s));
+  }));
 
   // Pointer: drag to select, release to confirm.
   overlay.addEventListener('pointerdown', ev => {
@@ -281,11 +327,15 @@
     if (rect && !dragging) {
       if (ev.key === 'Enter') { ev.preventDefault(); finish('save'); }
       else if (ev.key === 'c' || ev.key === 'C') { ev.preventDefault(); finish('copy'); }
+      else if (ev.key === 'p' || ev.key === 'P') { ev.preventDefault(); finish('pin'); }
+      else if (ev.key === 's' || ev.key === 'S') { ev.preventDefault(); finish('save'); }
     }
   });
   document.getElementById('b-copy').addEventListener('click', () => finish('copy'));
   document.getElementById('b-save').addEventListener('click', () => finish('save'));
+  document.getElementById('b-pin').addEventListener('click', () => finish('pin'));
   document.getElementById('b-cancel').addEventListener('click', reset);
+  document.getElementById('b-undo').addEventListener('click', () => {});
 
   // Harness: states and theme.
   const seg = (attr, fn) => document.querySelectorAll(`[data-${attr}]`).forEach(b => b.addEventListener('click', () => {
