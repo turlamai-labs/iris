@@ -16,15 +16,9 @@ concurrency:
 
 jobs:
   windows:
-    runs-on: windows-latest
+    runs-on: [self-hosted, windows, x64]
     steps:
       - uses: actions/checkout@v7
-      - uses: Bogdanp/setup-racket@v1.15
-        with:
-          architecture: x64
-          distribution: full
-          variant: CS
-          version: '9.3'
       - run: raco pkg install --auto --no-docs 'https://github.com/turlamai-labs/rivet.git#cb4ce9b573466420' crypto
       - run: raco rivet doctor
       - run: raco rivet schema check rivet-schema.json
