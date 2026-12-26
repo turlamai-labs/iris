@@ -1,7 +1,8 @@
 # Iris design contract
 
-Scope: the desktop host's region select (phase 2). The CLI and MCP have no
-interface; their contract is `docs/OPERATIONS.md`.
+Scope: the desktop host's human flow — region select (phase 2), the
+annotation toolbar, the color picker and the pin window (phase 3). The CLI
+and MCP have no interface; their contract is `docs/OPERATIONS.md`.
 
 Family baseline: `tlai-product/references/design-standard.md` revision
 `2026-12-21-review-priority`. Token values live only in
@@ -9,13 +10,16 @@ Family baseline: `tlai-product/references/design-standard.md` revision
 
 ## Main task
 
-A person presses a hotkey, drags a rectangle, and has it on the clipboard
-with zero further clicks. Saving as PNG and cancelling must be one keystroke
-away, and the overlay must never trap the user.
+A person presses a hotkey, drags a rectangle, marks what matters and has
+the result on the clipboard — or pinned on screen — with zero further
+clicks. Saving as PNG and cancelling must be one keystroke away, and the
+overlay must never trap the user.
 
-Agents do not use this screen: they call `iris_capture` with a region and get
-the same pixels. The host only adds the human gesture on top of the same
-operation.
+Agents do not use this screen: they call `iris_capture` with a region (and
+optional `shapes`) and get the same pixels. The host only adds the human
+gesture and the live preview on top of the same operation; every shape the
+host draws is rendered by the engine, never by the host, so a person's
+annotated screenshot and an agent's `--shapes` call are the same image.
 
 ## Profile
 
@@ -47,7 +51,7 @@ States (all in `design/prototype/region-select.html`, reproducible with
 | --- | --- | --- |
 | Idle | Whole virtual desktop dimmed by one scrim; one hint line at the top centre | Drag anywhere; `Esc` closes |
 | Dragging | The rectangle is cut out of the scrim (four panes); a size badge `W × H` sits above its top-left corner; a position badge `X, Y` follows the cursor | Release to confirm; `Esc` cancels |
-| Selected | Cut-out stays; size badge remains; a toolbar sits at the bottom-right corner with **Copy** (primary), Save, Cancel | `Enter` saves, `C` copies, `Esc` cancels, `Tab` reaches the buttons |
+| Selected | Cut-out stays; size badge remains; a toolbar sits at the bottom-right corner: one row of tools (**Rect** `1`, **Ellipse** `2`, **Arrow** `3`, **Text** `4`, **Mosaic** `5`, **Color** `6`, Undo `Ctrl+Z`, a five-swatch colour menu) above one row of actions with **Copy and save** (primary), Save, Pin, Cancel | `Enter` copies, `S` saves, `P` pins, `Esc` cancels, `Tab` reaches the buttons |
 | Done | Overlay closes; an inline toast under the former selection says what happened and where the file went | Nothing to do; toast leaves after 1.6 s |
 | Failed | Overlay stays; the toast under the selection says the capture failed and nothing was saved, with the error code as quiet detail | Retry by dragging again; `Esc` closes |
 
@@ -63,10 +67,52 @@ Rules:
   the engine returns; on a 150 % monitor the user sees the real pixel count,
   not scaled points.
 
+## Screen: annotate (inside the selection)
+
+| Tool | Gesture | What the user sees while dragging | What the engine draws |
+| --- | --- | --- | --- |
+| Rect / Ellipse | Drag a box inside the selection | Outline in the chosen colour, 3 px | The same outline, `rect` / `ellipse` |
+| Arrow | Drag from tail to head | Thick line with a filled head (4 × stroke, at least 12 px) | `arrow` with the same head |
+| Text | Click, type, `Enter` | An inline text box at the click point; `Esc` discards the text only | `text`, 20 px, in the platform's CJK face |
+| Mosaic | Drag a box | A flat grey tile (the preview shows where, not what) | `mosaic`: 8 px cells averaged |
+| Color | Click any point | Nothing on the overlay; the main window's status line reports the value | Nothing; `#RRGGBB` goes to the clipboard |
+
+Rules:
+
+- Shapes live in selection-local physical pixels; the host sends them
+  untouched as the engine's `shapes` array and the engine draws them before
+  writing the PNG.
+- Drawing is clamped to the selection, so nothing lands outside the image.
+- `Ctrl+Z` removes the last shape; a second `Esc` cancels the capture.
+  Cancelling never leaves a file.
+- The colour menu offers five values (`#F0433A`, `#FFB020`, `#22C55E`,
+  `#3B82F6`, `#111111`); the default is the first. A custom colour is a
+  later slice.
+
+## Screen: pin window
+
+A pinned picture is the PNG the engine just wrote, shown in a borderless,
+always-on-top tool window at 1:1 physical pixels, centred on the monitor
+the cursor is on.
+
+| Gesture | Result |
+| --- | --- |
+| Drag | Moves the window |
+| Wheel | Zooms by 10 % per step around the cursor, from 25 % to 800 % |
+| `Esc`, context menu **Close** | Closes the window; the file stays where it was saved |
+| `Ctrl+C`, context menu **Copy** | Puts the PNG on the clipboard |
+
+Rules:
+
+- A pin never edits the file; it is a view of a saved capture.
+- Several pins may be open at once; each closes independently.
+- `--pin <png>` on launch (or a second launch) pins an existing file, which
+  is how other tools and agents pin an image they produced.
+
 ## Exceptions
 
-None beyond the profile above. If a later slice needs a second accent for a
-window-capture mode, it gets recorded here first.
+None beyond the profile above. A window-capture mode or a custom colour
+picker gets recorded here first.
 
 ## Family identity review
 
@@ -110,6 +156,11 @@ measured table goes here.
   - There is no toast under the selection: the overlay closes and the main
     window's status line says what was copied or saved and where.
   - `Enter` and `C` both copy and save; `S` saves only.
+- **Phase 3 — annotate, color, pin (2026-12-25):** the toolbar grew a tool
+  row and a **Pin** action; the shapes are the engine's `shapes` array,
+  previewed live with WinUI shapes and rendered once by the engine. The
+  position badge and the toast under the selection are still open from
+  phase 2 (issue #8).
 
 ## Exit conditions for the implementation baseline
 
@@ -119,5 +170,8 @@ measured table goes here.
   and light.
 - The host calls the `capture` operation with a region and reports the
   engine's `bounds`, never its own numbers.
+- Every shape the host previews is rendered by the engine; the host draws
+  previews only.
+- A pin shows the engine's PNG unchanged and closes without touching it.
 - macOS host waits for the Mac leg; nothing in this contract is
   Windows-specific except the default hotkey.

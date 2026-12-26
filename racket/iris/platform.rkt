@@ -38,9 +38,11 @@
 ;;   list-windows  : -> (listof window?)
 ;;   capture-rect  : rect? -> image?
 ;;   capture-window: window-info? -> (values image? symbol?)   ; method
-;; Every procedure may raise exn:fail:iris with a code from the table
-;; below; platform errors are wrapped there, not leaked as raw FFI errors.
-(struct adapter (id list-monitors list-windows capture-rect capture-window)
+;; `font-face` names a system font with CJK coverage; text shapes are
+;; rendered in it (annotate.rkt). Every procedure may raise
+;; exn:fail:iris with a code from the table below; platform errors are
+;; wrapped there, not leaked as raw FFI errors.
+(struct adapter (id list-monitors list-windows capture-rect capture-window font-face)
   #:transparent)
 
 ;; Structured failure: `code` is a stable machine-readable string that the
