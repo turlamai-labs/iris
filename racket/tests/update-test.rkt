@@ -41,7 +41,20 @@
   (check-true (u:update-configured?))
   (check-true (pk-key? (u:embedded-public-key)))
   (check-equal? (u:manifest-url)
-                "https://github.com/turlamai-labs/iris/releases/latest/download/update-manifest.json")
+                "https://dl.jrtx.site/turlamai-labs/iris/releases/latest/download/update-manifest.json")
+  (check-equal? u:github-update-base-url
+                "https://github.com/turlamai-labs/iris/releases/latest/download")
+  ;; Release assets named by the signed manifest are fetched from the host
+  ;; that served the manifest; any other URL is left untouched.
+  (define gh-asset
+    "https://github.com/turlamai-labs/iris/releases/download/v1.2.0/iris-1.2.0-windows-x64.msi")
+  (check-equal? (u:artifact-url-on "https://dl.jrtx.site/turlamai-labs/iris/releases" gh-asset)
+                "https://dl.jrtx.site/turlamai-labs/iris/releases/download/v1.2.0/iris-1.2.0-windows-x64.msi")
+  (check-equal? (u:artifact-url-on "https://github.com/turlamai-labs/iris/releases" gh-asset) gh-asset)
+  (check-equal? (u:artifact-url-on "https://dl.jrtx.site/turlamai-labs/iris/releases"
+                                   "https://example.test/other.zip")
+                "https://example.test/other.zip")
+  (check-equal? (u:artifact-url-on #f gh-asset) gh-asset)
   (check-equal?
    (parameterize ([u:current-update-base-url "https://feed.test/iris/"])
      (u:manifest-url))
