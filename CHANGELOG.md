@@ -7,6 +7,49 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ### Added
 
+- Five more shape types for `capture --shapes` and `annotate` (phase 4,
+  design contract in `design/DESIGN.md`): `line`, `pencil` and
+  `highlighter` (freehand through a `points` array), `number` (filled
+  marker, numbered in order unless `n` is given) and `measure` (dashed
+  line with a `Δx × Δy · length px` label). `capture` and `annotate`
+  also return `measures`, the geometry of every measure shape, so an
+  agent can read a layout without looking at the picture. The MCP schema
+  lists the new kinds and fields.
+- `design/prototype/capture-studio.html`: an interactive prototype of the
+  human flow aimed at Snipaste parity — window detection, loupe, cut-out
+  scrim, editable marks, one-row toolbar, pin, history, settings — in six
+  scenes and both themes. It replaces `region-select.html`.
+- Annotation, color picking and pinning, so Iris serves a person at the
+  keyboard as well as an agent (phase 3):
+  - `racket/iris/annotate.rkt` parses and renders five shape types —
+    `rect`, `ellipse`, `arrow`, `text`, `mosaic` — with `racket/draw`, in
+    physical pixels from the image's top-left corner. `capture` takes an
+    optional `shapes` array and reports how many it drew; new `annotate`
+    (permission `edit`) draws on an existing PNG and new `color` (permission
+    `capture`) reads one desktop pixel as `#rrggbb`. The operation table is
+    the single source, so the CLI (`capture --shapes`, `annotate`, `color
+    --at`) and the MCP server (`iris_capture`, `iris_annotate`, `iris_color`)
+    get them automatically.
+  - The Windows host grew an annotation toolbar under the selection
+    (rectangle, ellipse, arrow, text, mosaic, color picker; digit keys,
+    `Ctrl + Z`, palette), live preview while dragging, a `P` action and a
+    `--pin <png>` argument that open a borderless always-on-top pin window
+    (drag to move, wheel to zoom around the cursor, `Ctrl + C`, `Esc`).
+    The host never touches pixels: it hands the shapes to `capture-region`
+    as the same JSON `--shapes` takes, so a person's and an agent's output
+    are identical.
+- `capture-region` RPC takes an optional `shapes` string and there is a
+  new `color-at` RPC (`app/backend.rkt`); `rivet-schema.json` is the updated
+  baseline. This is a deliberate additive contract change.
+- `design/DESIGN.md` phase 3 and the region-select prototype describe the
+  toolbar, color and pin behavior; `docs/OPERATIONS*.md` document the two
+  operations and the shape format.
+
+### Changed
+
+- The desktop host's scope: it used to be region select, copy and save only;
+  annotation and pinning are now part of the product (`AGENTS.md`,
+  README, site).
 - Online update engine for the desktop host (#4): `update-check`,
   `update-download` and `update-state` RPCs on top of
   `rivet/distribution` (transport via Waybill). The feed is Ed25519-signed

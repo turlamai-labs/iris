@@ -358,5 +358,9 @@
 
 ;; ---- adapter ---------------------------------------------------------------
 
+;; Text shapes are drawn in this face: it ships with every Windows
+;; install since 8 and covers Latin and CJK.
+(define text-font-face "Microsoft YaHei UI")
+
 (define (make-windows-adapter)
-  (adapter 'windows list-monitors list-windows capture-rect capture-window))
+  (adapter 'windows list-monitors list-windows capture-rect capture-window text-font-face))

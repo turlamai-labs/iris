@@ -23,6 +23,7 @@
          racket/list
          racket/path
          racket/string
+         "annotate.rkt"
          "geometry.rkt"
          "platform.rkt"
          "png.rkt")
@@ -226,7 +227,7 @@
 
 (define (op-capture)
   (op 'capture
-      "Capture a window (by id or title), a monitor (by id or index), a region {x,y,width,height} in physical pixels, or the whole desktop, to a PNG. Returns the path and exact geometry."
+      "Capture a window (by id or title), a monitor (by id or index), a region {x,y,width,height} in physical pixels, or the whole desktop, to a PNG. Returns the path and exact geometry. Optional `shapes` (rect, ellipse, arrow, line, pencil, highlighter, mosaic, text, number, measure; coordinates relative to the image) are drawn onto the result; `measures` returns the geometry of every measure shape."
       (object-schema
        (hasheq 'window (int "Window id from the windows operation")
                'title (str "Unique case-insensitive substring of a window title")
@@ -236,14 +237,17 @@
                                'properties (hasheq 'x (int "") 'y (int "") 'width (int "") 'height (int ""))
                                'required '("x" "y" "width" "height")
                                'description "Physical pixels on the virtual desktop")
-               'out (str "PNG file path, or a directory for a generated name"))
+               'out (str "PNG file path, or a directory for a generated name")
+               'shapes (shapes-schema))
        '())
       'capture
       (lambda (adp input)
         (define started (current-inexact-milliseconds))
         (define out (output-path (hash-ref input 'out #f)))
+        (define shapes (parse-shapes (hash-ref input 'shapes '())))
         (define-values (bounds source capture) (capture-plan adp input))
-        (define-values (img method) (guard-platform capture))
+        (define-values (raw method) (guard-platform capture))
+        (define img (if (null? shapes) raw (annotate-image! raw shapes (adapter-font-face adp))))
         (ensure-parent! out)
         (with-handlers ([exn:fail? (lambda (e)
                                      (raise-iris 'output-failed (exn-message e)))])
@@ -259,10 +263,101 @@
                 'scale (and m (monitor-scale m))
                 'method (symbol->string method)
                 'source source
+                'shapes (shape-count shapes)
+                'measures (measure-results shapes)
                 'elapsedMs (inexact->exact (round elapsed))))))
 
+;; The shape list shared by `capture` and `annotate`. Every shape has a
+;; `type` and the fields that type uses; unknown fields are rejected so a
+;; typo never draws nothing silently.
+(define (shapes-schema)
+  (hasheq 'type "array"
+          'description "Shapes drawn in order; coordinates are physical pixels with the image's top-left corner as origin"
+          'items
+          (hasheq 'type "object"
+                  'properties
+                  (hasheq 'type (hasheq 'type "string"
+                                        'enum (map symbol->string
+                                                  '(rect ellipse arrow line pencil highlighter mosaic text number measure)))
+                          'x (int "Left edge, or the start point of arrow, line, measure, or the top-left of text, or the centre of number")
+                          'y (int "Top edge, or the start point of arrow, line, measure, or the top-left of text, or the centre of number")
+                          'width (int "Width (rect, ellipse, mosaic)")
+                          'height (int "Height (rect, ellipse, mosaic)")
+                          'x2 (int "End x (arrow, line, measure)")
+                          'y2 (int "End y (arrow, line, measure)")
+                          'points (hasheq 'type "array"
+                                          'description "Freehand path as [x, y] pairs, at least two (pencil, highlighter)"
+                                          'items (hasheq 'type "array" 'items (int "") 'minItems 2 'maxItems 2))
+                          'text (str "Text to draw (text)")
+                          'n (int "Marker label; omitted means number the markers in order (number)")
+                          'color (str "\"#RRGGBB\", default #F0433A")
+                          'stroke (int "Line width in pixels, default 3 (highlighter 16)")
+                          'size (int "Text size in pixels, default 20")
+                          'block (int "Mosaic cell size in pixels, default 8"))
+                  'required '("type" "x" "y")
+                  'additionalProperties #f)))
+
+(define (op-annotate)
+  (op 'annotate
+      "Draw shapes (rect, ellipse, arrow, line, pencil, highlighter, mosaic, text, number, measure) onto an existing PNG and write the result. Coordinates are physical pixels with the image's top-left corner as origin. `measures` returns the geometry of every measure shape."
+      (object-schema
+       (hasheq 'path (str "PNG file to annotate")
+               'shapes (shapes-schema)
+               'out (str "Output PNG path, or a directory for a generated name (default: <path>-annotated.png)"))
+       '("path" "shapes"))
+      'edit
+      (lambda (adp input)
+        (define started (current-inexact-milliseconds))
+        (define in (require-string input 'path))
+        (unless (hash-has-key? input 'shapes)
+          (raise-iris 'invalid-argument "shapes is required (an array, possibly empty)"))
+        (define shapes (parse-shapes (hash-ref input 'shapes)))
+        (define out
+          (if (hash-has-key? input 'out)
+              (output-path (hash-ref input 'out))
+              (regexp-replace #px"\\.[Pp][Nn][Gg]$" in "-annotated.png")))
+        (define img (annotate-image! (read-png-image in) shapes (adapter-font-face adp)))
+        (ensure-parent! out)
+        (with-handlers ([exn:fail? (lambda (e)
+                                     (raise-iris 'output-failed (exn-message e)))])
+          (write-png! img out))
+        (hasheq 'path (path->string (simplify-path out))
+                'width (image-width img)
+                'height (image-height img)
+                'shapes (shape-count shapes)
+                'measures (measure-results shapes)
+                'elapsedMs (inexact->exact (round (- (current-inexact-milliseconds) started)))))))
+
+(define (op-color)
+  (op 'color
+      "Read one physical pixel of the desktop at virtual-desktop coordinates and return it as #RRGGBB."
+      (object-schema (hasheq 'x (int "Physical pixel column on the virtual desktop")
+                             'y (int "Physical pixel row on the virtual desktop"))
+                     '("x" "y"))
+      'capture
+      (lambda (adp input)
+        (define x (hash-ref input 'x #f))
+        (define y (hash-ref input 'y #f))
+        (unless (and (exact-integer? x) (exact-integer? y))
+          (raise-iris 'invalid-argument "x and y must be integers"))
+        (define monitors (guard-platform (adapter-list-monitors adp)))
+        (define desktop (desktop-rect monitors))
+        (unless (rect-contains-point? desktop x y)
+          (raise-iris 'invalid-region "the point lies outside every display"
+                      (hasheq 'desktop (rect->jsexpr desktop))))
+        (define img (guard-platform (lambda () ((adapter-capture-rect adp) (rect x y 1 1)))))
+        (define px (image-pixels img))
+        (define (hex2 v) (~r v #:base 16 #:min-width 2 #:pad-string "0"))
+        (define m (monitor-at monitors x y))
+        (hasheq 'hex (format "#~a~a~a" (hex2 (bytes-ref px 2)) (hex2 (bytes-ref px 1)) (hex2 (bytes-ref px 0)))
+                'rgb (list (bytes-ref px 2) (bytes-ref px 1) (bytes-ref px 0))
+                'x x
+                'y y
+                'monitor (and m (monitor->jsexpr m))
+                'scale (and m (monitor-scale m))))))
+
 (define (operations adp)
-  (list (op-monitors) (op-windows) (op-capture)))
+  (list (op-monitors) (op-windows) (op-capture) (op-annotate) (op-color)))
 
 (define (op-ref adp name)
   (or (for/first ([o (in-list (operations adp))]

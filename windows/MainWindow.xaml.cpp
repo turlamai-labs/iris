@@ -6,6 +6,7 @@
 #include "clipboard.hpp"
 
 #include <algorithm>
+#include <cstring>
 #include <stdexcept>
 
 namespace winrt::IrisHost::implementation {
@@ -79,6 +80,29 @@ LRESULT CALLBACK HotkeySubclass(HWND hwnd, UINT message, WPARAM wparam, LPARAM l
   return ::DefSubclassProc(hwnd, message, wparam, lparam);
 }
 
+// Puts a short UTF-16 string on the clipboard (the picked colour).
+bool CopyTextToClipboard(HWND owner, std::wstring const& text) {
+  auto const bytes = (text.size() + 1) * sizeof(wchar_t);
+  auto const handle = ::GlobalAlloc(GMEM_MOVEABLE, bytes);
+  if (!handle) return false;
+  auto const target = ::GlobalLock(handle);
+  if (!target) {
+    ::GlobalFree(handle);
+    return false;
+  }
+  std::memcpy(target, text.c_str(), bytes);
+  ::GlobalUnlock(handle);
+  if (!::OpenClipboard(owner)) {
+    ::GlobalFree(handle);
+    return false;
+  }
+  bool ok = false;
+  if (::EmptyClipboard()) ok = ::SetClipboardData(CF_UNICODETEXT, handle) != nullptr;
+  if (!ok) ::GlobalFree(handle);
+  ::CloseClipboard();
+  return ok;
+}
+
 }  // namespace
 
 MainWindow::MainWindow() {
@@ -98,6 +122,7 @@ MainWindow::MainWindow() {
       subclass_installed_ = false;
     }
     overlay_.reset();
+    pins_.clear();
     StopBackendOrderly();
   });
 
@@ -115,7 +140,8 @@ MainWindow::MainWindow() {
   }
 
   overlay_ = std::make_unique<iris::OverlayWindow>(
-      [this](iris::OverlayWindow::Decision decision) { OnCaptureDecision(decision); });
+      [this](iris::OverlayWindow::Decision decision) { OnCaptureDecision(decision); },
+      [this](POINT physical) { OnColorPick(physical); });
   InitializeBackendAsync();
 }
 
@@ -170,8 +196,12 @@ void MainWindow::StartCapture() {
 }
 
 void MainWindow::ReceiveActivationArguments(std::vector<std::wstring> arguments) {
-  for (auto const& argument : arguments) {
-    if (argument == L"--capture") StartCapture();
+  for (std::size_t i = 0; i < arguments.size(); ++i) {
+    if (arguments[i] == L"--capture") {
+      StartCapture();
+    } else if (arguments[i] == L"--pin" && i + 1 < arguments.size()) {
+      PinImage(std::filesystem::path(arguments[++i]));
+    }
   }
 }
 
@@ -196,19 +226,22 @@ void MainWindow::OnCaptureDecision(iris::OverlayWindow::Decision decision) {
 
   auto const dispatcher = DispatcherQueue();
   auto const weak = get_weak();
-  auto const copy = decision.copy_to_clipboard;
+  auto const action = decision.action;
+  // The shapes are drawn by the engine before the PNG is written, in the
+  // same coordinates the host used for the live preview.
+  auto const shapes = iris::ShapesToJson(decision.shapes);
   try {
     rivet_app::API api(*backend);
     (void)api.capture_region_async(
-        r.left, r.top, r.right - r.left, r.bottom - r.top, "",
+        r.left, r.top, r.right - r.left, r.bottom - r.top, "", shapes,
         // The completion runs on a backend thread; only the dispatcher
         // hop touches the window.
-        [dispatcher, weak, copy](rivet_app::Result<rivet_app::CaptureResult> result) {
+        [dispatcher, weak, action](rivet_app::Result<rivet_app::CaptureResult> result) {
           try {
             auto value = result.get();
-            (void)dispatcher.TryEnqueue([weak, value = std::move(value), copy] {
+            (void)dispatcher.TryEnqueue([weak, value = std::move(value), action] {
               if (auto window = weak.get(); window && !window->closed_) {
-                window->ShowCaptureResult(value, copy);
+                window->ShowCaptureResult(value, action);
               }
             });
           } catch (std::exception const& e) {
@@ -225,32 +258,88 @@ void MainWindow::OnCaptureDecision(iris::OverlayWindow::Decision decision) {
   }
 }
 
+// The color tool: one pixel from the engine, copied as "#RRGGBB".
+void MainWindow::OnColorPick(POINT physical) {
+  auto backend = std::atomic_load(&backend_);
+  if (closed_ || !backend || !backend->running()) return;
+  auto const dispatcher = DispatcherQueue();
+  auto const weak = get_weak();
+  try {
+    rivet_app::API api(*backend);
+    (void)api.color_at_async(
+        physical.x, physical.y,
+        [dispatcher, weak](rivet_app::Result<rivet_app::ColorResult> result) {
+          try {
+            auto value = result.get();
+            (void)dispatcher.TryEnqueue([weak, value = std::move(value)] {
+              auto window = weak.get();
+              if (!window || window->closed_) return;
+              if (!value.ok) {
+                window->SetErrorUi("color failed: " + value.error);
+                return;
+              }
+              auto const hex = winrt::to_hstring(value.hex);
+              (void)CopyTextToClipboard(window->WindowHandle(), std::wstring(hex.c_str()));
+              window->SetStatus(L"已复制颜色 " + std::wstring(hex.c_str()));
+            });
+          } catch (std::exception const& e) {
+            auto message = std::string(e.what());
+            (void)dispatcher.TryEnqueue([weak, message = std::move(message)] {
+              if (auto window = weak.get(); window && !window->closed_) window->SetErrorUi(message);
+            });
+          }
+        });
+  } catch (std::exception const& e) {
+    SetErrorUi(e.what());
+  }
+}
+
 // UI thread: the backend has written the PNG and reports the real bounds.
-void MainWindow::ShowCaptureResult(rivet_app::CaptureResult const& result,
-                                   bool copy_to_clipboard) {
+void MainWindow::ShowCaptureResult(rivet_app::CaptureResult const& result, iris::Action action) {
   if (!result.ok) {
     SetErrorUi("capture failed: " + result.error);
     return;
   }
 
   auto const path = std::filesystem::path(winrt::to_hstring(result.path).c_str());
-  if (copy_to_clipboard) {
-    if (!iris::CopyPngToClipboard(WindowHandle(), path)) {
-      SetErrorUi("image saved, but copying to the clipboard failed");
-      LastPathText().Text(winrt::to_hstring(result.path));
-      return;
-    }
-  }
-
-  auto const w = result.width;
-  auto const h = result.height;
   LastPathText().Text(winrt::to_hstring(result.path));
-  if (copy_to_clipboard) {
-    SetStatus(L"已复制到剪贴板并保存（" + std::to_wstring(w) + L" × " +
-              std::to_wstring(h) + L"）");
-  } else {
-    SetStatus(L"已保存（" + std::to_wstring(w) + L" × " + std::to_wstring(h) + L"）");
+  auto const size = std::to_wstring(result.width) + L" × " + std::to_wstring(result.height);
+  switch (action) {
+    case iris::Action::Pin:
+      PinImage(path);
+      SetStatus(L"已贴图并保存（" + size + L"）");
+      return;
+    case iris::Action::SaveOnly:
+      SetStatus(L"已保存（" + size + L"）");
+      return;
+    case iris::Action::CopySave:
+      break;
   }
+  if (!iris::CopyPngToClipboard(WindowHandle(), path)) {
+    SetErrorUi("image saved, but copying to the clipboard failed");
+    return;
+  }
+  SetStatus(L"已复制到剪贴板并保存（" + size + L"）");
+}
+
+// Pins a PNG near the cursor; the window owns itself until the user
+// closes it.
+void MainWindow::PinImage(std::filesystem::path png) {
+  std::error_code ec;
+  if (!std::filesystem::is_regular_file(png, ec)) {
+    SetErrorUi("no image to pin: " + std::string(png.string()));
+    return;
+  }
+  POINT cursor{};
+  ::GetCursorPos(&cursor);
+  auto pin = std::make_shared<iris::PinWindow>(
+      std::move(png), cursor, [this](iris::PinWindow* closed) {
+        pins_.erase(std::remove_if(pins_.begin(), pins_.end(),
+                                   [closed](auto const& p) { return p.get() == closed; }),
+                    pins_.end());
+      });
+  pins_.push_back(pin);
+  pin->Show();
 }
 
 std::filesystem::path MainWindow::CaptureFolder() const {

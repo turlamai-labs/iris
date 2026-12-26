@@ -20,4 +20,5 @@
            (not-implemented 'monitors)
            (not-implemented 'windows)
            (not-implemented 'capture)
-           (not-implemented 'capture)))
+           (not-implemented 'capture)
+           "PingFang SC"))
