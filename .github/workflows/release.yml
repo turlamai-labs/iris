@@ -24,16 +24,13 @@ permissions:
 jobs:
   validate:
     name: Validate release tag and signing key
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Install Racket
-        uses: Bogdanp/setup-racket@v1.16
-        with:
-          version: '9.3'
-          distribution: full
+      - name: Install Racket
       - name: Install Rivet (pinned) and crypto
         shell: bash
         run: |
@@ -55,15 +52,11 @@ jobs:
   windows:
     name: Windows host (x64)
     needs: validate
-    runs-on: windows-latest
+    runs-on: [self-hosted, windows, x64]
     steps:
       - uses: actions/checkout@v7
       - name: Install Racket
-        uses: Bogdanp/setup-racket@v1.16
-        with:
-          architecture: x64
-          version: '9.3'
-          distribution: full
+      - name: Install Racket
       - name: Install Rivet (pinned)
         shell: bash
         run: raco pkg install --auto --no-docs "https://github.com/turlamai-labs/rivet.git#${{ env.RIVET_PIN }}"
@@ -88,14 +81,11 @@ jobs:
   release:
     name: Publish
     needs: windows
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     steps:
       - uses: actions/checkout@v7
       - name: Install Racket
-        uses: Bogdanp/setup-racket@v1.16
-        with:
-          version: '9.3'
-          distribution: full
+      - name: Install Racket
       - name: Install Rivet (pinned) and crypto
         shell: bash
         run: |
