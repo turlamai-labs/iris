@@ -80,6 +80,7 @@
 | `method` | 字符串 | `screen` 或 `print-window` |
 | `source` | 对象 | 请求的目标，见下文 |
 | `shapes` | 整数 | 画了几个图形（没画时为 0） |
+| `measures` | 数组 | 每个 `measure` 图形的几何，见 **图形** |
 | `elapsedMs` | 整数 | 截图、标注加编码的耗时 |
 
 窗口目标的 `source`：
@@ -110,7 +111,7 @@
 | `shapes` | 数组 | 图形，见 **图形**（可以为空） |
 | `out` | 字符串，可选 | 输出路径，或目录则在其中生成文件名。默认：输入文件名在 `.png` 前加 `-annotated` |
 
-输出：`path`、`width`、`height`、`shapes`（数量）、`elapsedMs`。
+输出：`path`、`width`、`height`、`shapes`（数量）、`measures`、`elapsedMs`。
 
 ### `color`（权限 `capture`）
 
@@ -138,10 +139,17 @@
 | `rect` | `x`、`y`、`width`、`height`、`color?`、`stroke?` | 矩形框 |
 | `ellipse` | 同 `rect` | 内接于该矩形的椭圆框 |
 | `arrow` | `x`、`y`（尾）、`x2`、`y2`（头）、`color?`、`stroke?` | 粗线加实心箭头（箭头 4 × `stroke`，至少 12 px） |
+| `line` | `x`、`y`、`x2`、`y2`、`color?`、`stroke?` | 直线 |
+| `pencil` | `x`、`y`（不用，填 `0`）、`points`、`color?`、`stroke?` | 沿 `points` 画折线，`points` 是至少两个 `[x, y]` |
+| `highlighter` | 同 `pencil` | 宽而半透明（38 % 不透明度）的折线，`stroke` 默认 `16` |
 | `text` | `x`、`y`（左上角）、`text`、`color?`、`size?` | 一行文字；带 1 px 深色阴影，任何背景上都看得清。字体是平台的中文界面字体 |
 | `mosaic` | `x`、`y`、`width`、`height`、`block?` | 把矩形打码成 `block` 像素一格的平均色 |
+| `number` | `x`、`y`（圆心）、`n?`、`color?`、`stroke?` | 实心圆（半径 12）加白边和白色数字。不给 `n` 时按数组顺序编号 1、2、… |
+| `measure` | `x`、`y`、`x2`、`y2`、`color?`、`stroke?` | 虚线加标签 `Δx × Δy · 长度 px`；同样的数字会通过 `measures` 返回 |
 
-默认值：`color` `#F0433A`、`stroke` `3`、`size` `20`、`block` `8`。`color` 是 `"#RRGGBB"`。完全落在图像外的图形跳过，不算错误；格式不对的图形是 `invalid-argument`，此时什么都不画、不截图。
+默认值：`color` `#F0433A`、`stroke` `3`（`highlighter` 为 `16`）、`size` `20`、`block` `8`。`color` 是 `"#RRGGBB"`。完全落在图像外的图形跳过，不算错误；格式不对的图形是 `invalid-argument`，此时什么都不画、不截图。
+
+`measures`（`capture` 和 `annotate` 的输出里都有）列出每个 `measure` 图形的 `{x, y, x2, y2, dx, dy, length}`，agent 不看图也能读到布局尺寸。
 
 ### 截图方式
 

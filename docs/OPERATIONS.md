@@ -96,6 +96,7 @@ Output:
 | `method` | string | `screen` or `print-window` |
 | `source` | object | What was asked for; see below |
 | `shapes` | integer | How many shapes were drawn (0 when none) |
+| `measures` | array | Geometry of every `measure` shape; see **Shapes** |
 | `elapsedMs` | integer | Wall time of the capture, annotation and encode |
 
 `source` for a window target:
@@ -127,7 +128,7 @@ Input:
 | `shapes` | array | Shapes; see **Shapes** (may be empty) |
 | `out` | string, optional | Output path, or a directory for a generated name. Default: the input name with `-annotated` before `.png` |
 
-Output: `path`, `width`, `height`, `shapes` (count), `elapsedMs`.
+Output: `path`, `width`, `height`, `shapes` (count), `measures`, `elapsedMs`.
 
 ### `color` (permission `capture`)
 
@@ -157,13 +158,22 @@ shape covers an earlier one. Fields a shape does not use must be absent.
 | `rect` | `x`, `y`, `width`, `height`, `color?`, `stroke?` | Outline rectangle |
 | `ellipse` | same as `rect` | Outline ellipse inscribed in the rectangle |
 | `arrow` | `x`, `y` (tail), `x2`, `y2` (head), `color?`, `stroke?` | Thick line with a filled head (4 × `stroke`, at least 12 px) |
+| `line` | `x`, `y`, `x2`, `y2`, `color?`, `stroke?` | Straight line |
+| `pencil` | `x`, `y` (unused, keep `0`), `points`, `color?`, `stroke?` | Freehand polyline through `points`, an array of at least two `[x, y]` pairs |
+| `highlighter` | same as `pencil` | Wide translucent polyline (38 % alpha), default `stroke` `16` |
 | `text` | `x`, `y` (top-left), `text`, `color?`, `size?` | One line of text; a 1 px dark shadow keeps it readable over any background. The face is the platform's CJK font |
 | `mosaic` | `x`, `y`, `width`, `height`, `block?` | Pixelates the rectangle into `block`-pixel cells of average colour |
+| `number` | `x`, `y` (centre), `n?`, `color?`, `stroke?` | Filled disc (radius 12) with a white ring and a white digit. Without `n` the markers are numbered 1, 2, … in array order |
+| `measure` | `x`, `y`, `x2`, `y2`, `color?`, `stroke?` | Dashed line with a label `Δx × Δy · length px`; the same numbers come back in `measures` |
 
-Defaults: `color` `#F0433A`, `stroke` `3`, `size` `20`, `block` `8`. `color`
-is `"#RRGGBB"`. Anything that lies entirely outside the image is skipped,
-not an error; a malformed shape is `invalid-argument` and nothing is drawn
-or captured.
+Defaults: `color` `#F0433A`, `stroke` `3` (`highlighter` `16`), `size` `20`,
+`block` `8`. `color` is `"#RRGGBB"`. Anything that lies entirely outside
+the image is skipped, not an error; a malformed shape is `invalid-argument`
+and nothing is drawn or captured.
+
+`measures` (in the output of `capture` and `annotate`) lists every
+`measure` shape as `{x, y, x2, y2, dx, dy, length}`, so an agent can read a
+layout without looking at the picture.
 
 ### Capture methods
 

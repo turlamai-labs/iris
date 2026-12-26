@@ -7,6 +7,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ### Added
 
+- Five more shape types for `capture --shapes` and `annotate` (phase 4,
+  design contract in `design/DESIGN.md`): `line`, `pencil` and
+  `highlighter` (freehand through a `points` array), `number` (filled
+  marker, numbered in order unless `n` is given) and `measure` (dashed
+  line with a `Δx × Δy · length px` label). `capture` and `annotate`
+  also return `measures`, the geometry of every measure shape, so an
+  agent can read a layout without looking at the picture. The MCP schema
+  lists the new kinds and fields.
+- `design/prototype/capture-studio.html`: an interactive prototype of the
+  human flow aimed at Snipaste parity — window detection, loupe, cut-out
+  scrim, editable marks, one-row toolbar, pin, history, settings — in six
+  scenes and both themes. It replaces `region-select.html`.
 - Annotation, color picking and pinning, so Iris serves a person at the
   keyboard as well as an agent (phase 3):
   - `racket/iris/annotate.rkt` parses and renders five shape types —

@@ -9,6 +9,7 @@
 
 (provide parse-shapes
          shape-count
+         measure-results
          annotate-image!
          read-png-image)
 
@@ -21,14 +22,20 @@
          "png.rkt")
 
 ;; One validated shape. Fields that a kind does not use stay at their
-;; defaults; `color` is always "#RRGGBB" in upper case.
-(struct shape (kind x y width height x2 y2 text color stroke size block)
+;; defaults; `color` is always "#RRGGBB" in upper case. `points` is a list
+;; of (x y) pairs for freehand kinds; `n` is a number marker's label, #f
+;; meaning "number it in document order".
+(struct shape (kind x y width height x2 y2 text color stroke size block points n)
   #:transparent)
 
 (define default-color "#F0433A")
 (define default-stroke 3)
+(define default-highlighter-stroke 16)
 (define default-text-size 20)
 (define default-block 8)
+
+(define kinds '(rect ellipse arrow line pencil highlighter mosaic text number measure))
+(define (kind-names) (map symbol->string kinds))
 
 (define (int-field j key who [default #f] [min-value 0])
   (define v (hash-ref j key default))
@@ -56,6 +63,25 @@
     (raise-iris 'invalid-argument "shapes[i].text must be a non-empty string for text shapes"))
   v)
 
+;; `points` is an array of [x, y] integer pairs; freehand kinds need at
+;; least two so there is something to draw.
+(define (points-field j who)
+  (define v (hash-ref j 'points #f))
+  (unless (list? v)
+    (raise-iris 'invalid-argument (format "~a.points must be an array of [x, y] pairs" who)))
+  (for/list ([p (in-list v)] [i (in-naturals)])
+    (unless (and (list? p) (= 2 (length p))
+                 (andmap exact-integer? p) (andmap (lambda (n) (>= n 0)) p))
+      (raise-iris 'invalid-argument
+                  (format "~a.points[~a] must be [x, y] with non-negative integers" who i)))
+    (list (car p) (cadr p))))
+
+(define (pair-field j key who)
+  (define v (hash-ref j key #f))
+  (unless (and (exact-integer? v) (>= v 1))
+    (raise-iris 'invalid-argument (format "~a.~a must be an integer of at least 1" who key)))
+  v)
+
 ;; `kinds` are the shapes a kind needs and nothing else.
 (define (parse-shape j index)
   (unless (and (hash? j) (hash-eq? j))
@@ -63,8 +89,13 @@
   (define kind (hash-ref j 'type #f))
   (define who (format "shapes[~a]" index))
   (unless (or (symbol? kind) (string? kind))
-    (raise-iris 'invalid-argument (format "~a.type must be rect, ellipse, arrow, text or mosaic" who)))
+    (raise-iris 'invalid-argument (format "~a.type must be one of ~a" who (kind-names))))
   (define kind-symbol (if (symbol? kind) kind (string->symbol kind)))
+  (unless (member kind-symbol kinds)
+    (raise-iris 'invalid-argument
+                (format "~a.type must be one of ~a, got ~s" who (kind-names) kind)
+                (hasheq 'kinds (kind-names))))
+  (define stroke-default (if (eq? kind-symbol 'highlighter) default-highlighter-stroke default-stroke))
   (define (opt-int key fallback)
     ;; A kind that does not use the field may leave it out; when present it
     ;; must be a positive integer.
@@ -79,19 +110,26 @@
            (int-field j 'y2 (format "~a.y2" who) 0)
            ""
            (color-field j 'color (format "~a.color" who))
-           (int-field j 'stroke (format "~a.stroke" who) default-stroke 1)
+           (int-field j 'stroke (format "~a.stroke" who) stroke-default 1)
            (int-field j 'size (format "~a.size" who) default-text-size 4)
-           (int-field j 'block (format "~a.block" who) default-block 2)))
+           (int-field j 'block (format "~a.block" who) default-block 2)
+           '()
+           #f))
+  (define (require-endpoints)
+    (unless (hash-has-key? j 'x2) (raise-iris 'invalid-argument (format "~a.x2 is required for ~a" who kind-symbol)))
+    (unless (hash-has-key? j 'y2) (raise-iris 'invalid-argument (format "~a.y2 is required for ~a" who kind-symbol))))
+  (define (with-points)
+    (define pts (points-field j who))
+    (unless (>= (length pts) 2)
+      (raise-iris 'invalid-argument (format "~a.points needs at least two points for ~a" who kind-symbol)))
+    (struct-copy shape common [points pts]))
   (case kind-symbol
     [(rect ellipse mosaic) common]
-    [(arrow)
-     (unless (hash-has-key? j 'x2) (raise-iris 'invalid-argument (format "~a.x2 is required for arrows" who)))
-     (unless (hash-has-key? j 'y2) (raise-iris 'invalid-argument (format "~a.y2 is required for arrows" who)))
-     common]
+    [(arrow line measure) (require-endpoints) common]
     [(text) (struct-copy shape common [text (text-field j)])]
-    [else (raise-iris 'invalid-argument
-                      (format "~a.type must be rect, ellipse, arrow, text or mosaic, got ~s" who kind)
-                      (hasheq 'kinds '("rect" "ellipse" "arrow" "text" "mosaic")))]))
+    [(pencil highlighter) (with-points)]
+    [(number) (struct-copy shape common
+                           [n (and (hash-has-key? j 'n) (pair-field j 'n who))])]))
 
 ;; `j` is the `shapes` array as parsed JSON. Returns a list of shapes.
 (define (parse-shapes j [who 'shapes])
@@ -100,6 +138,17 @@
   (for/list ([s (in-list j)] [index (in-naturals)]) (parse-shape s index)))
 
 (define (shape-count shapes) (length shapes))
+
+;; Geometry of every `measure` shape, for callers that read a layout
+;; without looking at the picture: dx, dy and the straight-line length in
+;; physical pixels.
+(define (measure-results shapes)
+  (for/list ([s (in-list shapes)] #:when (eq? (shape-kind s) 'measure))
+    (define dx (- (shape-x2 s) (shape-x s)))
+    (define dy (- (shape-y2 s) (shape-y s)))
+    (hasheq 'x (shape-x s) 'y (shape-y s) 'x2 (shape-x2 s) 'y2 (shape-y2 s)
+            'dx dx 'dy dy
+            'length (inexact->exact (round (sqrt (+ (* dx dx) (* dy dy))))))))
 
 ;; ---- rendering ----------------------------------------------------------------
 
@@ -166,6 +215,58 @@
         (list left (make-object point% tip-x tip-y) right)
         0 0 'winding))
 
+;; Pencil and highlighter: a round-capped polyline through `points`. The
+;; highlighter is wide and translucent so the text underneath stays
+;; readable; racket/draw applies `set-alpha` to pens as well as brushes.
+(define (draw-polyline! dc s [alpha 1.0])
+  (define pts (shape-points s))
+  (set-ink! dc (shape-color s) (shape-stroke s))
+  (send dc set-alpha alpha)
+  (for ([a (in-list pts)] [b (in-list (cdr pts))])
+    (send dc draw-line (car a) (cadr a) (car b) (cadr b)))
+  (send dc set-alpha 1.0))
+
+;; Number marker: a filled disc with a white ring and the label centred.
+;; Unlabelled markers are numbered in document order.
+(define (draw-number! dc s n font-face)
+  (define r (max 12.0 (* 3.0 (shape-stroke s))))
+  (send dc set-pen (make-pen #:color "white" #:width 2))
+  (send dc set-brush (make-brush #:color (hex->color (shape-color s))))
+  (send dc draw-ellipse (- (shape-x s) r) (- (shape-y s) r) (* 2 r) (* 2 r))
+  (send dc set-font (make-font #:size (exact->inexact (max 11 (* 1.5 (shape-stroke s))))
+                               #:weight 'bold
+                               #:face font-face
+                               #:smoothing 'smoothed))
+  (define label (number->string n))
+  (define-values (tw th _1 _2) (send dc get-text-extent label))
+  (send dc set-text-foreground "white")
+  (send dc draw-text label
+        (- (shape-x s) (/ tw 2))
+        (- (shape-y s) (/ th 2))))
+
+;; Measure: a dashed line between two points with a label giving dx, dy
+;; and the straight-line distance, in a monospace face so the digits line
+;; up with what the host's loupe shows.
+(define (draw-measure! dc s)
+  (define dx (- (shape-x2 s) (shape-x s)))
+  (define dy (- (shape-y2 s) (shape-y s)))
+  (define label (format "~a × ~a · ~a px"
+                        (abs dx) (abs dy)
+                        (inexact->exact (round (sqrt (+ (* dx dx) (* dy dy)))))))
+  (define color (hex->color (shape-color s)))
+  (send dc set-pen (make-pen #:color color #:width (shape-stroke s) #:style 'long-dash #:cap 'round))
+  (send dc set-brush (make-brush #:style 'transparent))
+  (send dc draw-line (shape-x s) (shape-y s) (shape-x2 s) (shape-y2 s))
+  (send dc set-font (make-font #:size 12 #:family 'modern #:smoothing 'smoothed))
+  (define-values (tw th _1 _2) (send dc get-text-extent label))
+  (define bx (- (/ (+ (shape-x s) (shape-x2 s)) 2) (/ tw 2) 5))
+  (define by (- (/ (+ (shape-y s) (shape-y2 s)) 2) (/ th 2) 3))
+  (send dc set-pen (make-pen #:color color #:width 1))
+  (send dc set-brush (make-brush #:color (make-object color% 255 255 255 0.92)))
+  (send dc draw-rounded-rectangle bx by (+ tw 10) (+ th 6) 4)
+  (send dc set-text-foreground color)
+  (send dc draw-text label (+ bx 5) (+ by 3)))
+
 (define (draw-text! dc s font-face)
   (define font (make-font #:size (exact->inexact (shape-size s))
                           #:face font-face
@@ -186,6 +287,7 @@
   (define bm (make-bitmap w h #f))
   (send bm set-argb-pixels 0 0 w h argb)
   (define dc (make-object bitmap-dc% bm))
+  (define counter 0)
   (for ([s (in-list shapes)])
     ;; Rectangular kinds are skipped when entirely off the image; the
     ;; drawing context clips everything else on its own.
@@ -203,6 +305,14 @@
          (set-ink! dc (shape-color s) (shape-stroke s))
          (send dc draw-ellipse (shape-x s) (shape-y s) (shape-width s) (shape-height s))]
         [(arrow) (draw-arrow! dc s)]
+        [(line)
+         (set-ink! dc (shape-color s) (shape-stroke s))
+         (send dc draw-line (shape-x s) (shape-y s) (shape-x2 s) (shape-y2 s))]
+        [(pencil) (draw-polyline! dc s)]
+        [(highlighter) (draw-polyline! dc s 0.38)]
+        [(number) (set! counter (add1 counter))
+                  (draw-number! dc s (or (shape-n s) counter) font-face)]
+        [(measure) (draw-measure! dc s)]
         [(text) (draw-text! dc s font-face)])))
   (send dc get-argb-pixels 0 0 w h argb)
   (image w h (argb->bgra! argb (make-bytes (* 4 w h)))))
