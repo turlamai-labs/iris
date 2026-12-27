@@ -37,10 +37,19 @@ struct MainWindow : MainWindowT<MainWindow> {
 
  private:
   winrt::fire_and_forget InitializeBackendAsync();
+  // Takes the desktop snapshot the overlay freezes, then shows the overlay.
+  std::filesystem::path SnapshotPath() const;
+  void RestoreMainWindow();
+  void OnCaptureDismissed();
   void OnCaptureDecision(iris::OverlayWindow::Decision decision);
   void OnColorPick(POINT physical);
   void ShowCaptureResult(rivet_app::CaptureResult const& result, iris::Action action);
-  void PinImage(std::filesystem::path png);
+  winrt::fire_and_forget SaveAsAsync(std::filesystem::path source, std::wstring size);
+  static winrt::Windows::Foundation::Collections::IVector<winrt::hstring> single_vector(winrt::hstring value);
+  static std::wstring timestamp();
+  // `origin` is where the pinned image appears (the captured region's
+  // top-left); when `use_origin` is false it appears at the cursor.
+  void PinImage(std::filesystem::path png, POINT origin, bool use_origin);
   std::filesystem::path CaptureFolder() const;
   void SetReadyUi();
   void SetErrorUi(std::string const& message);
@@ -52,6 +61,9 @@ struct MainWindow : MainWindowT<MainWindow> {
   bool closed_{false};
   bool hotkey_registered_{false};
   bool subclass_installed_{false};
+  bool capturing_{false};              // snapshot taken or overlay up, until it closes
+  bool base_hidden_for_capture_{false};
+  POINT pin_origin_{};  // top-left of the last capture, where a pin appears
 };
 
 }  // namespace winrt::IrisHost::implementation

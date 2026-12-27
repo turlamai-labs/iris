@@ -7,6 +7,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ### Added
 
+- The Windows host (WinUI 3) rewritten around the design contract: the
+  overlay shows the frozen desktop with a cut-out scrim over the selection,
+  window detection with a highlighted frame and a title/size label, an 8×
+  loupe with a pixel grid and hex readout, eight selection handles, a
+  size badge and a one-row icon toolbar that hugs the selection. Every tool
+  from the contract is live: select, rect, ellipse, arrow, line, pencil,
+  highlighter, mosaic, text, number, measure and color picker, with undo
+  and redo, shape selection and dragging, keyboard nudging and the
+  `Enter` / `Ctrl+S` / `Ctrl+T` / `Esc` decisions. Pins are borderless,
+  always on top, draggable, wheel-zoomed around the cursor and appear where
+  the capture was taken. Results are reported by a toast above the taskbar
+  as well as in the main window.
 - Five more shape types for `capture --shapes` and `annotate` (phase 4,
   design contract in `design/DESIGN.md`): `line`, `pencil` and
   `highlighter` (freehand through a `points` array), `number` (filled

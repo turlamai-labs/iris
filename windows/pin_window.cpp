@@ -110,6 +110,10 @@ void PinWindow::Build() {
   // The context menu mirrors the keyboard: close and copy.
   auto menu = MenuFlyout{};
   menu.Items().Append(MenuItem(L"复制图片  Ctrl+C", [this] { CopyToClipboard(); }));
+  menu.Items().Append(MenuItem(L"实际大小  Ctrl+0", [this] {
+    zoom_ = 1.0;
+    MoveAndResize();
+  }));
   menu.Items().Append(MenuItem(L"关闭  Esc", [this] { window_.Close(); }));
   root_.ContextFlyout(menu);
   root_.RightTapped([this](auto const&, auto const& e) { e.Handled(false); });
@@ -165,6 +169,11 @@ void PinWindow::Build() {
   using Mod = winrt::Windows::System::VirtualKeyModifiers;
   bind(VK::Escape, Mod::None, [this] { window_.Close(); });
   bind(VK::C, Mod::Control, [this] { CopyToClipboard(); });
+  auto actual_size = [this] {
+    zoom_ = 1.0;
+    MoveAndResize();
+  };
+  bind(VK::Number0, Mod::Control, actual_size);
 
   window_.Closed([this](auto const&, auto const&) {
     if (on_closed_) on_closed_(this);
@@ -207,6 +216,19 @@ void PinWindow::MoveAndResize() {
 void PinWindow::Show() {
   Build();
   window_.Activate();
+  // The presenter change only sticks on a live window; then drop the
+  // non-client frame the default presenter leaves behind (same recipe as the
+  // overlay) so the pin is just the image and its one-pixel edge.
+  window_.AppWindow().Presenter().as<winrt::Microsoft::UI::Windowing::OverlappedPresenter>()
+      .SetBorderAndTitleBar(false, false);
+  window_.AppWindow().Presenter().as<winrt::Microsoft::UI::Windowing::OverlappedPresenter>()
+      .IsAlwaysOnTop(true);
+  auto const hwnd = rivet::system::NativeWindowHandle(window_);
+  ::SetWindowLongW(hwnd, GWL_STYLE, ::GetWindowLongW(hwnd, GWL_STYLE) &
+                                      ~(WS_CAPTION | WS_THICKFRAME | WS_DLGFRAME | WS_BORDER));
+  ::SetWindowLongW(hwnd, GWL_EXSTYLE,
+                   (::GetWindowLongW(hwnd, GWL_EXSTYLE) & ~(WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE)) |
+                       WS_EX_TOOLWINDOW);
   // Place after activation so the XAML root exists for the scale query.
   MoveAndResize();
   (void)root_.Focus(FocusState::Programmatic);
