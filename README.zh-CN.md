@@ -7,11 +7,13 @@
 
 ## 它做什么
 
-Iris 回答三个问题：*有哪些屏幕*，*有哪些窗口*，*把那块矩形给我存成 PNG*。
+Iris 回答这几个问题：*有哪些屏幕*，*有哪些窗口*，*把那块矩形给我存成 PNG*，*在上面画个框、加个箭头、打个码*，*那个点是什么颜色*。
 
 - **显示器** — id、物理像素边界和工作区（虚拟桌面坐标，允许负坐标）、缩放比例、是否主屏。
 - **窗口** — 顶层窗口的标题、进程名、id、边界和最小化状态。
 - **截图** — 按窗口（id 或标题）、显示器（id 或序号）、区域 `{x, y, width, height}`，或整个桌面。返回 PNG 路径，以及精确边界、所在显示器、缩放比例、截图方式和耗时。
+- **标注** — 矩形、椭圆、箭头、文字、马赛克五种图形，`capture --shapes` 截图时直接画上，`annotate` 给已有 PNG 画；坐标以图像左上角为原点，物理像素。
+- **取色** — `color --at X,Y` 返回桌面某点的 `#rrggbb`。
 
 像素一律是**物理像素**，坐标一律是**虚拟桌面坐标**，以主屏左上角为原点。区域超出桌面时会被裁回桌面范围，并在结果里标 `clipped: true`。
 
@@ -24,7 +26,9 @@ Iris 回答三个问题：*有哪些屏幕*，*有哪些窗口*，*把那块矩�
 ```
 racket racket/cli.rkt monitors
 racket racket/cli.rkt windows [--title 子串]
-racket racket/cli.rkt capture [--window ID | --title 子串 | --monitor ID | --region X,Y,W,H] [--out 文件]
+racket racket/cli.rkt capture [--window ID | --title 子串 | --monitor ID | --region X,Y,W,H] [--shapes JSON|@FILE] [--out 文件]
+racket racket/cli.rkt annotate --path FILE --shapes JSON|@FILE [--out 文件]
+racket racket/cli.rkt color --at X,Y
 racket racket/cli.rkt operations [--schema]
 racket racket/cli.rkt version
 ```
@@ -42,6 +46,8 @@ $ racket racket/cli.rkt capture --title "notes.md" --out C:\tmp\notes.png
 
 `--monitor` 可以是显示器 id，也可以是 `monitors` 列表里的序号。不带 `--out` 时，PNG 存到 `%TEMP%\iris\capture-<时间戳>.png`（macOS 是 `$TMPDIR`）。`--out` 是目录时自动生成文件名。
 
+`--shapes` 是图形数组，`[{"type":"rect","x":10,"y":20,"width":200,"height":120}]` 这样；`@FILE` 从文件读。图形种类和字段见 [docs/OPERATIONS.zh-CN.md](docs/OPERATIONS.zh-CN.md#图形)。
+
 ### 退出码
 
 | 码 | 含义 |
@@ -56,13 +62,15 @@ $ racket racket/cli.rkt capture --title "notes.md" --out C:\tmp\notes.png
 
 ## MCP
 
-`racket/mcp.rkt` 是基于家族库 `mcp-stdio` 的 stdio MCP 服务器，把同样三个操作暴露为工具：
+`racket/mcp.rkt` 是基于家族库 `mcp-stdio` 的 stdio MCP 服务器，把同一个操作表暴露为工具：
 
 | 工具 | 对应操作 |
 | --- | --- |
 | `iris_monitors` | `monitors` |
 | `iris_windows` | `windows`（可选 `title` 过滤） |
-| `iris_capture` | `capture`（`window`、`title`、`monitor`、`region`、`out`） |
+| `iris_capture` | `capture`（`window`、`title`、`monitor`、`region`、`shapes`、`out`） |
+| `iris_annotate` | `annotate`（`path`、`shapes`、`out`） |
+| `iris_color` | `color`（`x`、`y`） |
 
 客户端配置示例（Claude Desktop 或任何 stdio MCP 客户端）：
 
@@ -83,7 +91,7 @@ $ racket racket/cli.rkt capture --title "notes.md" --out C:\tmp\notes.png
 
 | 平台 | 状态 |
 | --- | --- |
-| Windows 10/11 | 可用：显示器、窗口、截图（纯 Racket FFI，不需要 C 编译器），以及带热键框选的桌面程序。 |
+| Windows 10/11 | 可用：显示器、窗口、截图、标注、取色（纯 Racket FFI，不需要 C 编译器），以及带热键框选、标注、取色和贴图的桌面程序。 |
 | macOS | 规划中（ScreenCaptureKit，需要屏幕录制权限）。引擎目前加载的是占位实现，返回 `unsupported`。 |
 | Linux | 等 Linux 桌面成熟后再做。 |
 
@@ -104,7 +112,11 @@ Windows 安装包没有发行商签名，首次运行 SmartScreen 可能提示�
 
 ## 桌面程序（Windows）
 
-一个小 Windows 程序把同一个引擎包给键盘用：按 **Ctrl + Alt + A**，在任意显示器上拖一个矩形，松开后按 `Enter`（或 `C`）把 PNG 复制到剪贴板并存到 `%TEMP%\iris\capture-<时间戳>.png`；`S` 只保存，`Esc` 取消。拖动时尺寸徽标显示的是物理像素。文件名和几何信息与 `iris capture --region` 截同一块矩形的结果一致。程序已在运行时再带 `--capture` 启动一次，会让现有实例弹出覆盖层，方便其他工具绑定热键。
+一个小 Windows 程序把同一个引擎包给键盘和鼠标用：按 **Ctrl + Alt + A**，在任意显示器上拖一个矩形，松开后按 `Enter`（或 `C`）把 PNG 复制到剪贴板并存到 `%TEMP%\iris\capture-<时间戳>.png`；`S` 只保存，`P` 贴到屏幕上，`Esc` 取消。拖动时尺寸徽标显示的是物理像素。
+
+松开后选区下方出现工具栏：数字键 `1`–`6` 或点按钮切换矩形、椭圆、箭头、文字、马赛克和取色，在选区里拖一下就是一个图形（文字是点一下后输入，`Enter` 提交），`Ctrl + Z` 撤销上一个，色板换颜色。宿主只做实时预览，最终图形交给引擎按和 `--shapes` 完全相同的 JSON 渲染，所以人画的和 agent 画的是同一张图。取色工具点一下，`#rrggbb` 就进了剪贴板。
+
+贴图窗口置顶显示截图，拖动移动，滚轮围绕光标缩放，`Ctrl + C` 复制，`Esc` 或右键菜单关闭。程序已在运行时再带 `--capture` 启动一次，会让现有实例弹出覆盖层，方便其他工具绑定热键；带 `--pin <png>` 启动可以把一张已有 PNG 贴到屏幕上。文件名和几何信息与 `iris capture --region` 截同一块矩形的结果一致。
 
 在 Windows 上用 [Rivet](https://github.com/turlamai-labs/rivet) 和 Visual Studio 2022（C++ 桌面工作负载、Windows App SDK）构建：
 

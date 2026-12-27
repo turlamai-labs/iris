@@ -6,7 +6,8 @@
 ;; physical pixels on the virtual desktop, exactly as `iris_capture` takes
 ;; them.
 
-(require rivet/backend
+(require json
+         rivet/backend
          (file "../racket/iris/platform.rkt")
          (file "../racket/iris/ops.rkt")
          (file "../racket/iris/platform/current.rkt")
@@ -14,7 +15,8 @@
          (file "../racket/iris/version.rkt"))
 
 (provide start
-         run-capture)  ; also called directly by the smoke test
+         run-capture   ; also called directly by the smoke test
+         read-color)
 
 ;; Update check result. `status` is one of up-to-date | available |
 ;; unavailable | failed: the host must word "no update" and "cannot verify
@@ -51,13 +53,49 @@
                               [method : String]
                               [error : String]))
 
+;; One pixel read for the color picker. `hex` is "#RRGGBB".
+(define-record ColorResult ([ok : Bool]
+                            [hex : String]
+                            [x : Int64]
+                            [y : Int64]
+                            [error : String]))
+
+;; `shapes` is the JSON array the engine's `capture` operation documents
+;; (RVT1 carries no nested arrays), in image-local physical pixels; "" for
+;; none. The shapes are drawn before the PNG is written, so the host never
+;; edits pixels itself.
 (define-rpc (capture-region [x Int64] [y Int64]
                             [width Int64] [height Int64]
-                            [out String] : CaptureResult)
-  (run-capture x y width height out))
+                            [out String] [shapes String] : CaptureResult)
+  (run-capture x y width height out shapes))
+
+(define-rpc (color-at [x Int64] [y Int64] : ColorResult)
+  (read-color x y))
+
+;; A point outside every display or a platform failure comes back as the
+;; same error-code result a capture failure uses.
+(define (read-color x y)
+  (with-handlers ([exn:fail:iris?
+                   (lambda (e) (ColorResult #f "" x y (symbol->string (iris-error-code e))))]
+                  [exn:fail?
+                   (lambda (e) (ColorResult #f "" x y (format "platform-failed: ~a" (exn-message e))))])
+    (define r (run-op (current-adapter) 'color (hasheq 'x x 'y y)))
+    (ColorResult #t (hash-ref r 'hex) x y "")))
 
 (define (failure code)
   (CaptureResult #f "" 0 0 0 0 "" 0 "" code))
+
+(define (parse-shapes-json text)
+  (cond
+    [(string=? text "") '()]
+    [else
+     (define j (with-handlers ([exn:fail?
+                                (lambda (e)
+                                  (raise-iris 'invalid-argument
+                                              (format "shapes is not JSON: ~a" (exn-message e))))])
+                 (read-json (open-input-string text))))
+     (unless (list? j) (raise-iris 'invalid-argument "shapes must be a JSON array"))
+     j]))
 
 ;; ---------- update (engine routes; the host's button/banner follows the
 ;; ---------- design prototype) --------------------------------------------
@@ -96,9 +134,11 @@
 
 ;; A failed capture must never escape as a raw exception: the host shows
 ;; the code, so everything is folded into a result.
-(define (run-capture x y width height out)
+(define (run-capture x y width height out shapes)
   (define input (hasheq 'region (hasheq 'x x 'y y 'width width 'height height)))
-  (define input* (if (string=? out "") input (hash-set input 'out out)))
+  (define input*
+    (hash-set (if (string=? out "") input (hash-set input 'out out))
+              'shapes (parse-shapes-json shapes)))
   (with-handlers ([exn:fail:iris?
                    (lambda (e) (failure (symbol->string (iris-error-code e))))]
                   [exn:fail?

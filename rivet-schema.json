@@ -83,6 +83,46 @@
     {
       "fields": [
         {
+          "name": "ok",
+          "type": {
+            "kind": "scalar",
+            "name": "Bool"
+          }
+        },
+        {
+          "name": "hex",
+          "type": {
+            "kind": "scalar",
+            "name": "String"
+          }
+        },
+        {
+          "name": "x",
+          "type": {
+            "kind": "scalar",
+            "name": "Int64"
+          }
+        },
+        {
+          "name": "y",
+          "type": {
+            "kind": "scalar",
+            "name": "Int64"
+          }
+        },
+        {
+          "name": "error",
+          "type": {
+            "kind": "scalar",
+            "name": "String"
+          }
+        }
+      ],
+      "name": "ColorResult"
+    },
+    {
+      "fields": [
+        {
           "name": "status",
           "type": {
             "kind": "scalar",
@@ -246,12 +286,42 @@
             "kind": "scalar",
             "name": "String"
           }
+        },
+        {
+          "name": "shapes",
+          "type": {
+            "kind": "scalar",
+            "name": "String"
+          }
         }
       ],
       "name": "capture-region",
       "result": {
         "kind": "record",
         "name": "CaptureResult"
+      }
+    },
+    {
+      "arguments": [
+        {
+          "name": "x",
+          "type": {
+            "kind": "scalar",
+            "name": "Int64"
+          }
+        },
+        {
+          "name": "y",
+          "type": {
+            "kind": "scalar",
+            "name": "Int64"
+          }
+        }
+      ],
+      "name": "color-at",
+      "result": {
+        "kind": "record",
+        "name": "ColorResult"
       }
     },
     {

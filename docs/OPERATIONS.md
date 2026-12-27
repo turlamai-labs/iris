@@ -4,7 +4,7 @@ The operation table in `racket/iris/ops.rkt` is the whole product. The CLI
 (`racket/cli.rkt`) and the MCP server (`racket/mcp.rkt`) are thin adapters
 over it: each entry names an operation and passes a JSON object as input.
 
-This document is the normative description of the three operations, their
+This document is the normative description of the five operations, their
 inputs, their outputs and the error codes. CLI flags and MCP tool names map
 onto it one to one.
 
@@ -75,6 +75,7 @@ Input — exactly one target plus an optional output:
 | `monitor` | string or integer | Monitor id, or index into `monitors` |
 | `region` | rect | Physical pixels on the virtual desktop |
 | `out` | string, optional | PNG file path, or a directory for a generated name |
+| `shapes` | array, optional | Shapes drawn onto the result in order; see **Shapes** |
 
 Passing more than one of `window`, `title`, `monitor`, `region` is
 `invalid-argument`. Passing none captures the whole desktop.
@@ -94,7 +95,8 @@ Output:
 | `scale` | number or null | That monitor's scale factor |
 | `method` | string | `screen` or `print-window` |
 | `source` | object | What was asked for; see below |
-| `elapsedMs` | integer | Wall time of the capture and encode |
+| `shapes` | integer | How many shapes were drawn (0 when none) |
+| `elapsedMs` | integer | Wall time of the capture, annotation and encode |
 
 `source` for a window target:
 
@@ -111,6 +113,57 @@ Output:
 | `monitor` | object or null | Monitor containing the top-left corner of `bounds` |
 | `requested` | rect | What was asked for |
 | `clipped` | boolean | `true` when `bounds` is smaller than `requested` |
+
+### `annotate` (permission `edit`)
+
+Draws shapes onto an existing PNG and writes a new file; the input file is
+never modified.
+
+Input:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `path` | string | PNG file to annotate (must exist) |
+| `shapes` | array | Shapes; see **Shapes** (may be empty) |
+| `out` | string, optional | Output path, or a directory for a generated name. Default: the input name with `-annotated` before `.png` |
+
+Output: `path`, `width`, `height`, `shapes` (count), `elapsedMs`.
+
+### `color` (permission `capture`)
+
+Reads one physical pixel of the desktop.
+
+Input: `x`, `y` (integers) — a point on the virtual desktop.
+
+Output:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `hex` | string | `"#rrggbb"`, lower case |
+| `rgb` | array of 3 integers | The same colour as `[r, g, b]` |
+| `x`, `y` | integer | The point read |
+| `monitor`, `scale` | | The monitor containing the point, as in `capture` |
+
+A point outside every display is `invalid-region`.
+
+### Shapes
+
+Coordinates are physical pixels with the **image's** top-left corner as the
+origin (not the virtual desktop). Shapes are drawn in array order; a later
+shape covers an earlier one. Fields a shape does not use must be absent.
+
+| `type` | Fields | Meaning |
+| --- | --- | --- |
+| `rect` | `x`, `y`, `width`, `height`, `color?`, `stroke?` | Outline rectangle |
+| `ellipse` | same as `rect` | Outline ellipse inscribed in the rectangle |
+| `arrow` | `x`, `y` (tail), `x2`, `y2` (head), `color?`, `stroke?` | Thick line with a filled head (4 × `stroke`, at least 12 px) |
+| `text` | `x`, `y` (top-left), `text`, `color?`, `size?` | One line of text; a 1 px dark shadow keeps it readable over any background. The face is the platform's CJK font |
+| `mosaic` | `x`, `y`, `width`, `height`, `block?` | Pixelates the rectangle into `block`-pixel cells of average colour |
+
+Defaults: `color` `#F0433A`, `stroke` `3`, `size` `20`, `block` `8`. `color`
+is `"#RRGGBB"`. Anything that lies entirely outside the image is skipped,
+not an error; a malformed shape is `invalid-argument` and nothing is drawn
+or captured.
 
 ### Capture methods
 
@@ -129,9 +182,9 @@ object as an error result.
 
 | Code | Exit | When |
 | --- | --- | --- |
-| `invalid-argument` | 2 | A field has the wrong type or shape; more than one target given |
+| `invalid-argument` | 2 | A field has the wrong type or shape; more than one target given; a malformed shape; `annotate` on something that is not a PNG |
 | `unknown-operation` | 2 | The operation name does not exist |
-| `target-not-found` | 3 | No window or monitor matches; `details.monitors` lists the monitor ids |
+| `target-not-found` | 3 | No window or monitor matches; `details.monitors` lists the monitor ids; `annotate` has no file at `path` |
 | `ambiguous-target` | 3 | `title` matches several windows; `details.candidates` lists them so the caller can pick an id |
 | `window-minimized` | 3 | The window exists but is minimized |
 | `invalid-region` | 3 | `region` has non-positive size or lies outside every display; `details.desktop` is the desktop rectangle |
@@ -143,7 +196,8 @@ object as an error result.
 ## Adding an operation
 
 1. Add an `op` entry in `ops.rkt` with a summary, an input schema and a
-   permission (`observe` reads the desktop; `capture` writes a file).
+   permission (`observe` reads window and monitor lists; `capture` reads
+   screen pixels; `edit` draws onto an existing image).
 2. Extend the fake adapter in `racket/tests/ops-test.rkt` and cover the new
    operation without a desktop session.
 3. The CLI and MCP pick it up from the table; add a CLI flag only if the

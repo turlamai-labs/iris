@@ -6,10 +6,14 @@
 ;; and the IRIS_DESKTOP_TESTS CI leg.
 (require rackunit
          json
+         racket/class
+         racket/draw
          racket/file
          racket/path
+         racket/string
          (file "../iris/ops.rkt")
          (file "../iris/platform.rkt")
+         (file "../iris/png.rkt")
          (file "../iris/geometry.rkt"))
 
 (define primary (monitor "DISPLAY1" "DISPLAY1" (rect 0 0 1920 1200) (rect 0 0 1920 1128) 1.5 #t))
@@ -37,7 +41,8 @@
            (lambda () monitors)
            (lambda () windows)
            fake-capture
-           (lambda (w) (values (fake-capture (window-info-rect w)) 'print-window))))
+           (lambda (w) (values (fake-capture (window-info-rect w)) 'print-window))
+           "Microsoft YaHei UI"))
 
 (define tmp (make-temporary-file "iris-test-~a"))
 (delete-file tmp)
@@ -71,11 +76,12 @@
 (check-equal? (subbytes (file->bytes (tmp-path "a.png")) 0 8) #"\211PNG\r\n\032\n")
 
 (set! captured '())
-(run 'capture (hasheq 'title "editor"))
+(define ignored
+  (run 'capture (hasheq 'title "editor")))
 (check-equal? (car captured) (rect 100 100 800 600))
 
 (set! captured '())
-(run 'capture (hasheq 'monitor 1 'out (path->string tmp)))
+(define in-dir (run 'capture (hasheq 'monitor 1 'out (path->string tmp))))
 (check-equal? (car captured) (rect -2560 -200 2560 1440))
 ;; A directory for `out` yields a generated, timestamped file name.
 (check-true (regexp-match? #px"capture-\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}-\\d{3}\\.png$"
@@ -95,7 +101,8 @@
 
 ;; The default target is the whole desktop: the union of every monitor.
 (set! captured '())
-(define desktop (run 'capture (hasheq)))
+(define desktop
+  (run 'capture (hasheq)))
 (check-equal? (car captured) (rect -2560 -200 4480 1440))
 (check-equal? (hash-ref (hash-ref desktop 'source) 'kind) "desktop")
 ;; The monitor is the one containing the rectangle's top-left corner.
@@ -135,10 +142,75 @@
            (lambda () (error 'boom "device lost"))
            (lambda () '())
            fake-capture
-           (lambda (w) (values (fake-capture (window-info-rect w)) 'print-window))))
+           (lambda (w) (values (fake-capture (window-info-rect w)) 'print-window))
+           "Microsoft YaHei UI"))
 (check-equal? (code-of (lambda () (run-op exploding 'monitors (hasheq)))) "platform-failed")
 
-;; Every operation is documented with a schema and a permission.
+;; ---- shapes ride along with a capture ---------------------------------------------
+
+;; The fake adapter paints every pixel (B=1 G=2 R=3); a 4 px red rectangle
+;; border drawn on top must show at the border and nowhere inside.
+(set! captured '())
+(define shapes (list (hasheq 'type "rect" 'x 0 'y 0 'width 40 'height 30 'color "#FF0000" 'stroke 2)))
+(define annotated
+  (run 'capture (hasheq 'region (hasheq 'x 0 'y 0 'width 40 'height 30)
+                        'out (path->string (tmp-path "s.png"))
+                        'shapes shapes)))
+(check-equal? (hash-ref annotated 'shapes) 1)
+(define bmp (make-bitmap 40 30 #f))
+(send bmp load-file (path->string (tmp-path "s.png")) 'png)
+(define argb (make-bytes (* 4 40 30)))
+(send bmp get-argb-pixels 0 0 40 30 argb)
+(define (at x y) (bytes->list (subbytes argb (* 4 (+ (* y 40) x)) (+ 4 (* 4 (+ (* y 40) x))))))
+(check-equal? (at 0 0) '(255 255 0 0))
+(check-equal? (at 39 29) '(255 255 0 0))
+(check-equal? (at 20 15) '(255 3 2 1))
+
+;; Bad shapes are rejected before anything is captured.
+(set! captured '())
+(check-equal? (code-of (lambda () (run 'capture (hasheq 'shapes "nope")))) "invalid-argument")
+(check-equal? (code-of (lambda () (run 'capture (hasheq 'shapes (list (hasheq 'type "blob" 'x 0 'y 0))))))
+              "invalid-argument")
+(check-equal? (code-of (lambda ()
+                         (run 'capture (hasheq 'shapes (list (hasheq 'type "rect" 'x 0 'y 0 'width 4 'height 4
+                                                                    'color "red"))))))
+              "invalid-argument")
+(check-equal? captured '())
+
+;; ---- annotate: an existing PNG in, a new PNG out -----------------------------------
+
+(define plain (path->string (tmp-path "plain.png")))
+(write-png! (fake-capture (rect 0 0 40 30)) plain)
+(define ann (run 'annotate (hasheq 'path plain
+                                   'shapes (list (hasheq 'type "arrow" 'x 2 'y 2 'x2 38 'y2 28 'stroke 2)
+                                                 (hasheq 'type "text" 'x 3 'y 3 'text "注意" 'size 12)
+                                                 (hasheq 'type "mosaic" 'x 20 'y 20 'width 16 'height 8 'block 4)))))
+(check-equal? (hash-ref ann 'shapes) 3)
+(check-true (file-exists? (hash-ref ann 'path)))
+(check-true (string-suffix? (hash-ref ann 'path) "plain-annotated.png"))
+(check-false (equal? (file->bytes plain) (file->bytes (hash-ref ann 'path))))
+(check-equal? (code-of (lambda () (run 'annotate (hasheq 'path "no-such.png" 'shapes '())))) "target-not-found")
+(check-equal? (code-of (lambda () (run 'annotate (hasheq 'path (path->string tmp) 'shapes '()))))
+              "invalid-argument")
+(check-equal? (code-of (lambda () (run 'annotate (hasheq 'path plain)))) "invalid-argument")
+
+;; ---- color: one pixel of the fake desktop ---------------------------------------
+
+(set! captured '())
+(define c
+  (run 'color (hasheq 'x 10 'y 20)))
+(check-equal? (car captured) (rect 10 20 1 1))
+(check-equal? (hash-ref c 'hex) "#030201")
+(check-equal? (hash-ref c 'rgb) '(3 2 1))
+(check-equal? (hash-ref (hash-ref c 'monitor) 'id) "DISPLAY1")
+(check-equal? (code-of (lambda () (run 'color (hasheq 'x 99999 'y 0)))) "invalid-region")
+(check-equal? (code-of (lambda () (run 'color (hasheq 'x 1.5 'y 0)))) "invalid-argument")
+
+;; Every operation is documented with a schema and a permission, and the
+;; schema must survive the MCP server's write-json (symbols are not JSON).
 (for ([o (in-list (operations adp))])
   (check-true (hash? (op-input-schema o)))
-  (check-not-false (member (op-permission o) '(observe capture))))
+  (check-not-false (member (op-permission o) '(observe capture edit)))
+  (define out (open-output-string))
+  (write-json (op-input-schema o) out)
+  (check-true (string? (get-output-string out))))

@@ -6,6 +6,11 @@
 #include "winui_window.hpp"
 #include "GeneratedBackend.hpp"
 #include "overlay_window.h"
+#include "pin_window.h"
+
+#include <filesystem>
+#include <memory>
+#include <vector>
 
 namespace winrt::IrisHost::implementation {
 
@@ -18,8 +23,8 @@ struct MainWindow : MainWindowT<MainWindow> {
   // Shows the selection overlay; also the WM_HOTKEY entry point.
   void StartCapture();
 
-  // A second launch with --capture starts a capture; any other
-  // activation just raises the existing window (done by App).
+  // A second launch with --capture starts a capture and --pin <png> pins a
+  // file; any other activation just raises the existing window (done by App).
   void ReceiveActivationArguments(std::vector<std::wstring> arguments);
 
   // Thread-safe orderly backend stop shared by window close and OS shutdown.
@@ -33,7 +38,9 @@ struct MainWindow : MainWindowT<MainWindow> {
  private:
   winrt::fire_and_forget InitializeBackendAsync();
   void OnCaptureDecision(iris::OverlayWindow::Decision decision);
-  void ShowCaptureResult(rivet_app::CaptureResult const& result, bool copy_to_clipboard);
+  void OnColorPick(POINT physical);
+  void ShowCaptureResult(rivet_app::CaptureResult const& result, iris::Action action);
+  void PinImage(std::filesystem::path png);
   std::filesystem::path CaptureFolder() const;
   void SetReadyUi();
   void SetErrorUi(std::string const& message);
@@ -41,6 +48,7 @@ struct MainWindow : MainWindowT<MainWindow> {
 
   std::shared_ptr<rivet::windows::Backend> backend_;
   std::unique_ptr<iris::OverlayWindow> overlay_;
+  std::vector<std::shared_ptr<iris::PinWindow>> pins_;
   bool closed_{false};
   bool hotkey_registered_{false};
   bool subclass_installed_{false};

@@ -1,16 +1,18 @@
 # Iris
 
-Agent-friendly screen capture for Windows and macOS. One engine, two thin
-entry points: a CLI and an MCP server. Every capture is a PNG plus the exact
-geometry it was taken from.
+Screen capture for people and agents on Windows and macOS. One engine, two
+thin entry points — a CLI and an MCP server — plus a Windows desktop app that
+drives the same engine. Every capture is a PNG plus the exact geometry it
+was taken from.
 
 - [CLI](#cli) · [MCP](#mcp) · [Desktop app](#desktop-app-windows) · [Build from source](#build-from-source)
 - [中文说明](README.zh-CN.md)
 
 ## What it does
 
-Iris answers three questions for a person or an agent: *what screens are
-there*, *what windows are there*, and *give me that rectangle as a PNG*.
+Iris answers these questions for a person or an agent: *what screens are
+there*, *what windows are there*, *give me that rectangle as a PNG*, *put a
+box, an arrow or a blur on it*, and *what colour is that pixel*.
 
 - **Monitors** — id, bounds and work area in physical pixels on the virtual
   desktop (negative coordinates allowed), scale factor, primary flag.
@@ -20,6 +22,10 @@ there*, *what windows are there*, and *give me that rectangle as a PNG*.
   region `{x, y, width, height}`, or the whole desktop. Returns the PNG path
   together with the exact bounds, the monitor it landed on, the scale, the
   capture method and elapsed time.
+- **Annotate** — rectangles, ellipses, arrows, text and mosaic; `capture
+  --shapes` draws them while capturing, `annotate` draws on an existing PNG.
+  Coordinates are physical pixels from the image's top-left corner.
+- **Color** — `color --at X,Y` returns the `#rrggbb` of one desktop pixel.
 
 Pixels are always **physical pixels** in **virtual-desktop coordinates** with
 the primary monitor's top-left corner as the origin. A capture reports
@@ -37,7 +43,9 @@ Every command prints exactly one JSON object on stdout.
 ```
 racket racket/cli.rkt monitors
 racket racket/cli.rkt windows [--title SUBSTRING]
-racket racket/cli.rkt capture [--window ID | --title S | --monitor ID | --region X,Y,W,H] [--out FILE]
+racket racket/cli.rkt capture [--window ID | --title S | --monitor ID | --region X,Y,W,H] [--shapes JSON|@FILE] [--out FILE]
+racket racket/cli.rkt annotate --path FILE --shapes JSON|@FILE [--out FILE]
+racket racket/cli.rkt color --at X,Y
 racket racket/cli.rkt operations [--schema]
 racket racket/cli.rkt version
 ```
@@ -57,6 +65,10 @@ $ racket racket/cli.rkt capture --title "notes.md" --out C:\tmp\notes.png
 Without `--out`, the PNG goes to `%TEMP%\iris\capture-<timestamp>.png`
 (`$TMPDIR` on macOS). When `--out` is a directory, a generated name is used.
 
+`--shapes` is a JSON array of shapes, e.g.
+`[{"type":"rect","x":10,"y":20,"width":200,"height":120}]`; `@FILE` reads it
+from a file. Shape types and fields: [docs/OPERATIONS.md](docs/OPERATIONS.md#shapes).
+
 ### Exit codes
 
 | Code | Meaning |
@@ -73,13 +85,15 @@ candidate windows that matched an ambiguous title).
 ## MCP
 
 `racket/mcp.rkt` is an MCP server over stdio built on the family library
-`mcp-stdio`. It exposes the same three operations as tools:
+`mcp-stdio`. It exposes the same operation table as tools:
 
 | Tool | Maps to |
 | --- | --- |
 | `iris_monitors` | `monitors` |
 | `iris_windows` | `windows` (`title` filter optional) |
-| `iris_capture` | `capture` (`window`, `title`, `monitor`, `region`, `out`) |
+| `iris_capture` | `capture` (`window`, `title`, `monitor`, `region`, `shapes`, `out`) |
+| `iris_annotate` | `annotate` (`path`, `shapes`, `out`) |
+| `iris_color` | `color` (`x`, `y`) |
 
 Example client configuration (Claude Desktop / any stdio MCP client):
 
@@ -101,7 +115,7 @@ with the same `code` as the CLI.
 
 | Platform | Status |
 | --- | --- |
-| Windows 10/11 | Working: monitors, windows, capture (pure Racket FFI, no compiler needed) and the desktop app with hotkey region capture. |
+| Windows 10/11 | Working: monitors, windows, capture, annotation and color (pure Racket FFI, no compiler needed) and the desktop app with hotkey region capture, annotation, color picking and pinning. |
 | macOS | Planned (ScreenCaptureKit, screen-recording permission). The engine loads a stub today and reports `unsupported`. |
 | Linux | Not planned until the Linux desktop story is stable. |
 
@@ -122,14 +136,27 @@ Windows installers have no publisher signature, so SmartScreen may warn on first
 
 ## Desktop app (Windows)
 
-A small Windows app wraps the same engine for the keyboard: press
+A small Windows app wraps the same engine for the keyboard and mouse: press
 **Ctrl + Alt + A**, drag a rectangle over any monitor, release, then press
 `Enter` (or `C`) to copy the PNG to the clipboard and save it to
-`%TEMP%\iris\capture-<timestamp>.png`; `S` saves only, `Esc` cancels. A size
-badge shows the selection in physical pixels while dragging. The file name
-and geometry match what `iris capture --region` produces for the same
+`%TEMP%\iris\capture-<timestamp>.png`; `S` saves only, `P` pins the image to
+the screen, `Esc` cancels. A size badge shows the selection in physical
+pixels while dragging.
+
+After the release a toolbar appears under the selection: keys `1`–`6` (or
+the buttons) switch between rectangle, ellipse, arrow, text, mosaic and the
+color picker; drag inside the selection to draw a shape (text: click, type,
+`Enter`), `Ctrl + Z` undoes the last one, the palette picks the colour. The
+host only previews live; the engine renders the final image from exactly the
+same JSON `--shapes` takes, so what a person draws and what an agent draws
+is the same picture. The color tool copies the `#rrggbb` under the click.
+
+The pin window keeps the capture on top: drag to move, wheel to zoom around
+the cursor, `Ctrl + C` to copy, `Esc` or the context menu to close. The file
+name and geometry match what `iris capture --region` produces for the same
 rectangle. Starting the app a second time with `--capture` opens the
-overlay in the running instance, so the hotkey can be bound by other tools.
+overlay in the running instance, so the hotkey can be bound by other tools;
+`--pin <png>` pins an existing PNG.
 
 Build it on Windows with [Rivet](https://github.com/turlamai-labs/rivet) and
 Visual Studio 2022 (C++ desktop workload, Windows App SDK):

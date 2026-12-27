@@ -15,7 +15,7 @@
             x:Name="HintText"
             TextWrapping="Wrap"
             Opacity="0.7"
-            Text="按 Ctrl + Alt + A 框选一块屏幕，松开后复制并保存；Esc 取消。" />
+            Text="按 Ctrl + Alt + A 框选一块屏幕。松开后可直接复制（Enter）、仅保存（S）或贴到屏幕上（P）；工具栏能画矩形、椭圆、箭头、文字、马赛克和取色，Ctrl + Z 撤销，Esc 取消。" />
         <InfoBar
             x:Name="StatusBar"
             IsOpen="True"
