@@ -4,11 +4,19 @@
 #include "system_services.hpp"
 #include "GeneratedBackend.hpp"
 #include "app_instance_activation.hpp"
+#include "app_settings.h"
 
 namespace winrt::IrisHost::implementation {
 
 App::App() {
   InitializeComponent();
+  // The title bar theme can only be chosen here, before any window exists.
+  // An explicit light/dark choice from settings applies to the whole app.
+  auto const settings = iris::AppSettings::Load();
+  if (settings.theme == "light" || settings.theme == "dark") {
+    RequestedTheme(settings.theme == "dark" ? Microsoft::UI::Xaml::ApplicationTheme::Dark
+                                            : Microsoft::UI::Xaml::ApplicationTheme::Light);
+  }
 
 #if defined(_DEBUG) && !defined(DISABLE_XAML_GENERATED_BREAK_ON_UNHANDLED_EXCEPTION)
   UnhandledException([](winrt::Windows::Foundation::IInspectable const&,
@@ -35,11 +43,12 @@ void App::OpenPrimaryWindow(std::vector<std::wstring> initial_arguments) {
   auto early = pending_activations_.take();
   for (auto& value : early) initial_arguments.push_back(std::move(value));
   window_ = winrt::make<MainWindow>();
-  window_.Activate();
   // Startup arguments (for example `--capture`) reach the window through the
-  // same path as later activations.
-  winrt::get_self<MainWindow>(window_.as<winrt::IrisHost::MainWindow>())
-      ->ReceiveActivationArguments(std::move(initial_arguments));
+  // same path as later activations. The window decides whether it is shown:
+  // by default Iris starts in the tray (Snipaste behaviour).
+  auto self = winrt::get_self<MainWindow>(window_.as<winrt::IrisHost::MainWindow>());
+  self->ReceiveActivationArguments(std::move(initial_arguments));
+  self->ShowOnLaunch();
 }
 
 void App::OnLaunched(Microsoft::UI::Xaml::LaunchActivatedEventArgs const&) {
@@ -101,7 +110,6 @@ void App::OnLaunched(Microsoft::UI::Xaml::LaunchActivatedEventArgs const&) {
                 auto projected = app->window_.as<winrt::IrisHost::MainWindow>();
                 winrt::get_self<MainWindow>(projected)->ReceiveActivationArguments(
                     std::move(arguments));
-                app->window_.Activate();
               }
             });
           });

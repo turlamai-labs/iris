@@ -3,44 +3,326 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <StackPanel
-        MaxWidth="440"
-        Margin="28,24"
-        Spacing="14">
-        <TextBlock
-            Text="Iris"
-            FontSize="30"
-            FontWeight="SemiBold" />
-        <TextBlock
-            x:Name="HintText"
-            TextWrapping="Wrap"
-            Opacity="0.7"
-            Text="按 Ctrl + Alt + A 框选一块屏幕，Ctrl + Alt + Z 直接重截上次区域。选好后 Enter 复制、Ctrl + S 保存、Ctrl + T 贴到屏幕；工具栏能画矩形、椭圆、箭头、直线、画笔、荧光笔、马赛克、文字、序号、测距和取色，Ctrl + Z 撤销，Esc 逐层退出。关闭窗口只是收进托盘，右键托盘图标可退出。" />
-        <InfoBar
-            x:Name="StatusBar"
-            IsOpen="True"
-            IsClosable="False"
-            Severity="Informational"
-            Message="正在启动截图引擎…" />
+    <Grid
+        x:Name="RootGrid"
+        Padding="24,18,24,12"
+        RowSpacing="12"
+        Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Header: product name, one-line hint, the two things a user reaches for. -->
         <StackPanel
+            Orientation="Horizontal"
+            Spacing="12"
+            VerticalAlignment="Center">
+            <TextBlock
+                Text="Iris"
+                FontSize="22"
+                FontWeight="SemiBold"
+                VerticalAlignment="Center" />
+            <TextBlock
+                Text="Ctrl + Alt + A 截图  ·  Ctrl + Alt + Z 重截上次区域"
+                FontSize="12"
+                Opacity="0.6"
+                VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel
+            Grid.Column="1"
             Orientation="Horizontal"
             Spacing="8">
             <Button
                 x:Name="CaptureButton"
-                Content="立即截图"
+                Content="截图"
+                Style="{StaticResource AccentButtonStyle}"
                 IsEnabled="False"
                 Click="Capture_Click" />
             <Button
                 x:Name="FolderButton"
-                Content="打开截图文件夹"
+                Content="截图文件夹"
                 IsEnabled="False"
                 Click="Folder_Click" />
         </StackPanel>
-        <TextBlock
-            x:Name="LastPathText"
-            TextWrapping="Wrap"
-            FontSize="12"
-            Opacity="0.7"
-            IsTextSelectionEnabled="True" />
-    </StackPanel>
+
+        <TabView
+            x:Name="Tabs"
+            Grid.Row="1"
+            Grid.ColumnSpan="2"
+            IsAddTabButtonVisible="False">
+            <TabViewItem
+                x:Name="HistoryTab"
+                Header="历史"
+                IsClosable="False">
+                <Grid Padding="4">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock
+                        x:Name="HistorySummary"
+                        FontSize="12"
+                        Opacity="0.6"
+                        Margin="4,0,0,8" />
+                    <TextBlock
+                        x:Name="HistoryEmpty"
+                        Grid.Row="1"
+                        Text="还没有截图。按 Ctrl + Alt + A 框选一块屏幕，复制或保存过的图都会留在这里。"
+                        Opacity="0.6"
+                        TextWrapping="Wrap"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center" />
+                    <GridView
+                        x:Name="HistoryList"
+                        Grid.Row="1"
+                        SelectionMode="Single"
+                        IsItemClickEnabled="False">
+                        <GridView.ItemContainerStyle>
+                            <Style TargetType="GridViewItem">
+                                <Setter Property="Margin" Value="0,0,12,12" />
+                                <Setter Property="Padding" Value="6" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                            </Style>
+                        </GridView.ItemContainerStyle>
+                        <GridView.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <ItemsWrapGrid
+                                    Orientation="Horizontal"
+                                    ItemWidth="176"
+                                    MaximumRowsOrColumns="3" />
+                            </ItemsPanelTemplate>
+                        </GridView.ItemsPanel>
+                    </GridView>
+                </Grid>
+            </TabViewItem>
+            <TabViewItem
+                x:Name="SettingsTab"
+                Header="设置"
+                IsClosable="False">
+                <ScrollViewer
+                    HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto">
+                    <StackPanel
+                        MaxWidth="620"
+                        HorizontalAlignment="Left"
+                        Spacing="22"
+                        Padding="4,8,16,8">
+
+                        <StackPanel Spacing="6">
+                            <TextBlock
+                                Text="快捷键"
+                                FontSize="15"
+                                FontWeight="SemiBold" />
+                            <Grid
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="16,4">
+                                <StackPanel>
+                                    <Grid
+                                        Height="44"
+                                        ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock
+                                            Text="截图"
+                                            VerticalAlignment="Center" />
+                                        <Border
+                                            Grid.Column="1"
+                                            Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                                            BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="10,3"
+                                            VerticalAlignment="Center">
+                                            <TextBlock Text="Ctrl + Alt + A" />
+                                        </Border>
+                                    </Grid>
+                                    <Grid
+                                        Height="44"
+                                        ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock
+                                            Text="重截上次区域"
+                                            VerticalAlignment="Center" />
+                                        <Border
+                                            Grid.Column="1"
+                                            Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                                            BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="10,3"
+                                            VerticalAlignment="Center">
+                                            <TextBlock Text="Ctrl + Alt + Z" />
+                                        </Border>
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock
+                                FontSize="12"
+                                Opacity="0.6"
+                                Text="选好区域后 Enter 复制、Ctrl + S 保存、Ctrl + T 贴到屏幕，Esc 退出。" />
+                        </StackPanel>
+
+                        <StackPanel Spacing="6">
+                            <TextBlock
+                                Text="常规"
+                                FontSize="15"
+                                FontWeight="SemiBold" />
+                            <Grid
+                                Height="52"
+                                ColumnSpacing="12"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="16,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="开机时启动 Iris" />
+                                    <TextBlock
+                                        FontSize="12"
+                                        Opacity="0.6"
+                                        Text="登录后静默运行在托盘，随时可以截图。" />
+                                </StackPanel>
+                                <ToggleSwitch
+                                    x:Name="AutoStartToggle"
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Toggled="AutoStart_Toggled" />
+                            </Grid>
+                            <Grid
+                                Height="52"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="16,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="启动时不显示这个窗口" />
+                                    <TextBlock
+                                        FontSize="12"
+                                        Opacity="0.6"
+                                        Text="只在托盘出现；双击托盘图标随时打开。" />
+                                </StackPanel>
+                                <ToggleSwitch
+                                    x:Name="LaunchHiddenToggle"
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Toggled="LaunchHidden_Toggled" />
+                            </Grid>
+                        </StackPanel>
+
+                        <StackPanel Spacing="6">
+                            <TextBlock
+                                Text="外观"
+                                FontSize="15"
+                                FontWeight="SemiBold" />
+                            <Grid
+                                MinHeight="52"
+                                ColumnSpacing="12"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="16,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    Text="主题"
+                                    VerticalAlignment="Center" />
+                                <RadioButtons
+                                    x:Name="ThemeRadio"
+                                    Grid.Column="1"
+                                    MaxColumns="3"
+                                    VerticalAlignment="Center"
+                                    SelectionChanged="Theme_Changed">
+                                    <x:String>跟随系统</x:String>
+                                    <x:String>浅色</x:String>
+                                    <x:String>深色</x:String>
+                                </RadioButtons>
+                            </Grid>
+                            <Grid
+                                MinHeight="52"
+                                ColumnSpacing="12"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="16,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="180" />
+                                    <ColumnDefinition Width="36" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="选区外的遮罩暗度" />
+                                    <TextBlock
+                                        FontSize="12"
+                                        Opacity="0.6"
+                                        Text="框选时屏幕其余部分变暗的程度。" />
+                                </StackPanel>
+                                <Slider
+                                    x:Name="ScrimSlider"
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Minimum="20"
+                                    Maximum="160"
+                                    StepFrequency="10"
+                                    ValueChanged="Scrim_Changed" />
+                                <TextBlock
+                                    x:Name="ScrimValue"
+                                    Grid.Column="2"
+                                    VerticalAlignment="Center"
+                                    HorizontalAlignment="Right"
+                                    Opacity="0.7" />
+                            </Grid>
+                        </StackPanel>
+
+                        <StackPanel Spacing="2">
+                            <TextBlock
+                                FontSize="12"
+                                Opacity="0.6"
+                                Text="Iris · 人机共用的截图工具 · 截图结果同时供桌面界面与 agent 使用。" />
+                            <TextBlock
+                                x:Name="VersionText"
+                                FontSize="12"
+                                Opacity="0.6" />
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabViewItem>
+        </TabView>
+
+        <InfoBar
+            x:Name="StatusBar"
+            Grid.Row="2"
+            Grid.ColumnSpan="2"
+            IsOpen="False"
+            IsClosable="True"
+            Severity="Informational"
+            Message="" />
+    </Grid>
 </Window>

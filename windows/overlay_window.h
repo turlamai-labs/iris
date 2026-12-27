@@ -69,6 +69,8 @@ class OverlayWindow {
   // `remembered` is the previous selection, if the user wants it back.
   void Show(RECT remembered = RECT{});
   void Hide();
+  // Scrim darkness outside the selection (0 transparent .. 200 heavy).
+  void SetScrimAlpha(int alpha) { scrim_alpha_ = alpha; }
   // Shows a short message above the taskbar of the monitor the overlay was on.
   static void Toast(std::wstring const& message, RECT around);
 
@@ -185,6 +187,7 @@ class OverlayWindow {
   int next_number_{1};
   std::string color_{"#F0433A"};
   int stroke_{3};
+  int scrim_alpha_{80};
   bool built_{false};
   bool visible_{false};
   bool has_snapshot_{false};
