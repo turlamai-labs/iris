@@ -7,6 +7,7 @@
 #include "GeneratedBackend.hpp"
 #include "overlay_window.h"
 #include "pin_window.h"
+#include "tray_icon.h"
 
 #include <filesystem>
 #include <memory>
@@ -22,6 +23,26 @@ struct MainWindow : MainWindowT<MainWindow> {
 
   // Shows the selection overlay; also the WM_HOTKEY entry point.
   void StartCapture();
+
+  // Captures the last selected region again, without the overlay (Snipaste's
+  // "repeat" hotkey). Falls back to a fresh capture when there is no region.
+  void RepeatLastCapture();
+
+  // Ends the process from the tray menu; the window's close button only
+  // hides it to the tray.
+  void QuitApplication();
+
+  enum TrayCommand {
+    kTrayCapture = 1,
+    kTrayRepeat = 2,
+    kTrayShow = 3,
+    kTrayFolder = 4,
+    kTrayQuit = 5,
+  };
+  // The tray's right-click menu: a small borderless XAML window at the
+  // cursor, closed on a click outside or on a command.
+  void ShowTrayMenu(POINT screen);
+  void RunTrayCommand(int id);
 
   // A second launch with --capture starts a capture and --pin <png> pins a
   // file; any other activation just raises the existing window (done by App).
@@ -42,6 +63,10 @@ struct MainWindow : MainWindowT<MainWindow> {
   void RestoreMainWindow();
   void OnCaptureDismissed();
   void OnCaptureDecision(iris::OverlayWindow::Decision decision);
+  // Runs the engine on `region` once the overlay's dimming is gone and
+  // reports the result for `action`.
+  void CaptureRegionAsync(RECT region, std::string shapes, iris::Action action);
+  void InstallTray();
   void OnColorPick(POINT physical);
   void ShowCaptureResult(rivet_app::CaptureResult const& result, iris::Action action);
   winrt::fire_and_forget SaveAsAsync(std::filesystem::path source, std::wstring size);
@@ -64,6 +89,11 @@ struct MainWindow : MainWindowT<MainWindow> {
   bool capturing_{false};              // snapshot taken or overlay up, until it closes
   bool base_hidden_for_capture_{false};
   POINT pin_origin_{};  // top-left of the last capture, where a pin appears
+  RECT last_region_{};  // the last confirmed selection, for the repeat hotkey
+  bool has_last_region_{false};
+  bool quitting_{false};        // set by the tray's Quit: the next close is real
+  bool tray_hint_shown_{false}; // "still running in the tray" toast, once
+  iris::TrayIcon tray_;
 };
 
 }  // namespace winrt::IrisHost::implementation

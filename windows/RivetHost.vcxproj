@@ -93,6 +93,7 @@
     <ClInclude Include="GeneratedBackend.hpp" />
     <ClInclude Include="overlay_window.h" />
     <ClInclude Include="pin_window.h" />
+    <ClInclude Include="tray_icon.h" />
     <ClInclude Include="clipboard.hpp" />
     <ClInclude Include="$(RIVET_ROOT)\platform\windows\runtime\backend.hpp" />
     <ClInclude Include="$(RIVET_ROOT)\platform\windows\runtime\win32_pipe_transport.hpp" />
@@ -110,6 +111,7 @@
     <ClCompile Include="MainWindow.xaml.cpp"><DependentUpon>MainWindow.xaml</DependentUpon></ClCompile>
     <ClCompile Include="overlay_window.cpp" />
     <ClCompile Include="pin_window.cpp" />
+    <ClCompile Include="tray_icon.cpp" />
     <ClCompile Include="$(GeneratedFilesDir)module.g.cpp" />
   </ItemGroup>
   <ItemGroup>

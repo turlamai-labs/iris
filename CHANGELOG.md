@@ -7,6 +7,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ### Added
 
+- Tray icon and repeat hotkey: Iris lives in the notification area with a
+  menu (capture, repeat last region, show window, open folder, quit); the
+  close button hides the main window to the tray and says so once, and
+  `Ctrl+Alt+Z` re-captures the last region without the overlay, copy to
+  clipboard and all. The menu is a small XAML window, not a Win32 popup, so
+  it follows the product's look. The window and taskbar button carry the
+  product icon.
 - The Windows host (WinUI 3) rewritten around the design contract: the
   overlay shows the frozen desktop with a cut-out scrim over the selection,
   window detection with a highlighted frame and a title/size label, an 8×
