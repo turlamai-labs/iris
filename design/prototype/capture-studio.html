@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Iris 原型 — 截图工作台</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="shared.css">
+<style>
+  /* ---------- preview harness (not product UI) ---------- */
+  .harness .seg button[data-scene] { min-width: 72px; }
+
+  /* ---------- fake desktop: stands in for the real screen ---------- */
+  .stage {
+    height: 720px;
+    margin: var(--sp-4);
+    background:
+      radial-gradient(1200px 600px at 70% -10%, rgba(91, 79, 196, 0.22), transparent 60%),
+      linear-gradient(160deg, #dfe6f3 0%, #eef0f6 55%, #e6e1ee 100%);
+    user-select: none;
+  }
+  .desk { position: absolute; inset: 0 0 40px 0; }
+  .win {
+    position: absolute; border-radius: 8px; overflow: hidden;
+    background: var(--surface); border: 1px solid var(--border);
+    box-shadow: 0 12px 32px rgba(0,0,0,.16);
+  }
+  .win .bar { height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: var(--surface-sunken); border-bottom: 1px solid var(--border); font-size: var(--fs-label); color: var(--text-muted); }
+  .win .bar i { width: 10px; height: 10px; border-radius: 50%; background: var(--border); }
+  .win .body { padding: 12px 16px; color: var(--text-muted); font-size: var(--fs-label); line-height: 1.6; }
+  .win .body b { color: var(--text); font-weight: 500; }
+  .win.editor .body { background: #fbfaf7; color: #3b3833; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; white-space: pre; }
+  .win.image .body { padding: 0; height: 180px; background: linear-gradient(135deg, #7fb3d5, #f2c58b 60%, #c88ea3); }
+  .win.dialog { width: 300px; }
+  .win.dialog .body { padding: 14px 16px; }
+  .btnrow { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+  .btnrow span { padding: 4px 10px; border-radius: var(--r-control); border: 1px solid var(--border); background: var(--surface); font-size: var(--fs-label); }
+  .btnrow span.pri { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+
+  .taskbar {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 40px;
+    display: flex; align-items: center; gap: 16px; padding: 0 14px;
+    background: color-mix(in srgb, var(--surface) 82%, transparent); backdrop-filter: blur(10px);
+    border-top: 1px solid var(--border); font-size: var(--fs-label); color: var(--text-muted);
+  }
+  .taskbar .tray { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .taskbar .tray button { font: inherit; color: var(--text); background: transparent; border: 0; padding: 4px; border-radius: var(--r-inline); cursor: pointer; display: grid; place-items: center; }
+  .taskbar .tray button:hover, .taskbar .tray button:focus-visible { background: var(--accent-soft); outline: none; }
+  .tray-menu {
+    position: absolute; right: 12px; bottom: 48px; width: 320px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-panel);
+    box-shadow: 0 16px 40px rgba(0,0,0,.22); padding: var(--sp-2); z-index: 60;
+  }
+  .tray-menu h3 { margin: 6px 8px 4px; font-size: var(--fs-label); font-weight: 600; color: var(--text-muted); }
+  .tray-menu .item { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--r-control); cursor: pointer; }
+  .tray-menu .item:hover { background: var(--accent-soft); }
+  .tray-menu .thumb { width: 64px; height: 40px; border-radius: var(--r-inline); background: linear-gradient(135deg, #7fb3d5, #c88ea3); border: 1px solid var(--border); flex: none; }
+  .tray-menu .meta { font-size: var(--fs-caption); color: var(--text-muted); }
+  .tray-menu .meta b { display: block; color: var(--text); font-weight: 500; font-size: var(--fs-label); }
+  .tray-menu .item .acts { margin-left: auto; display: flex; gap: 2px; opacity: 0; }
+  .tray-menu .item:hover .acts, .tray-menu .item:focus-within .acts { opacity: 1; }
+  .tray-menu .item .acts button { font: inherit; border: 0; background: transparent; color: var(--text-muted); padding: 4px; border-radius: var(--r-inline); cursor: pointer; }
+  .tray-menu .item .acts button:hover { background: var(--surface-sunken); color: var(--text); }
+  .tray-menu .empty { padding: 14px 10px; color: var(--text-muted); font-size: var(--fs-label); }
+
+  /* ---------- overlay ---------- */
+  .ov { position: absolute; inset: 0 0 40px 0; cursor: crosshair; z-index: 20; }
+  .ov.hidden { display: none; }
+  .pane { position: absolute; background: var(--scrim); pointer-events: none; }
+  .hint {
+    position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
+    padding: 6px 12px; border-radius: 999px; background: var(--surface); color: var(--text-muted);
+    font-size: var(--fs-label); box-shadow: 0 6px 20px rgba(0,0,0,.18); pointer-events: none; white-space: nowrap;
+  }
+  .hint kbd { font-family: var(--font-mono); color: var(--text); font-size: var(--fs-caption); }
+  .win-hl { position: absolute; border: 1px solid var(--accent); background: var(--accent-soft); pointer-events: none; display: none; }
+  .win-hl .lbl {
+    position: absolute; left: 0; top: 0; transform: translateY(-100%);
+    padding: 2px 6px; background: var(--accent); color: var(--accent-fg); font-size: var(--fs-caption); white-space: nowrap; border-radius: var(--r-inline) var(--r-inline) 0 0;
+  }
+  .sel { position: absolute; border: 1px solid var(--accent); pointer-events: none; display: none; }
+  .sel .h { position: absolute; width: 8px; height: 8px; background: var(--surface); border: 1.5px solid var(--accent); border-radius: 2px; pointer-events: auto; }
+  .sel .h.nw { left: -5px; top: -5px; cursor: nwse-resize; } .sel .h.n { left: 50%; top: -5px; margin-left: -4px; cursor: ns-resize; }
+  .sel .h.ne { right: -5px; top: -5px; cursor: nesw-resize; } .sel .h.e { right: -5px; top: 50%; margin-top: -4px; cursor: ew-resize; }
+  .sel .h.se { right: -5px; bottom: -5px; cursor: nwse-resize; } .sel .h.s { left: 50%; bottom: -5px; margin-left: -4px; cursor: ns-resize; }
+  .sel .h.sw { left: -5px; bottom: -5px; cursor: nesw-resize; } .sel .h.w { left: -5px; top: 50%; margin-top: -4px; cursor: ew-resize; }
+  .sel .move { position: absolute; inset: 0; cursor: move; pointer-events: auto; }
+  .sel.adjust .move { cursor: default; }
+  .size-badge, .pos-badge, .loupe {
+    position: absolute; pointer-events: none; font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+    font-size: var(--fs-caption); background: color-mix(in srgb, var(--surface-sunken) 92%, transparent); color: var(--text);
+    padding: 2px 6px; border-radius: var(--r-inline); white-space: nowrap; display: none;
+  }
+  .loupe { width: 132px; padding: 6px; border-radius: var(--r-control); background: var(--surface); border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+  .loupe canvas { display: block; width: 120px; height: 120px; image-rendering: pixelated; border-radius: var(--r-inline); }
+  .loupe .row { display: flex; justify-content: space-between; margin-top: 4px; color: var(--text-muted); }
+  .loupe .row b { color: var(--text); font-weight: 500; }
+  .loupe .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; border: 1px solid var(--border); }
+
+  .shapes { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+  .shapes svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .shapes .sh { pointer-events: stroke; cursor: crosshair; }
+  .shapes .sh.hit { pointer-events: all; }
+  .shapes .sh.sel-sh { filter: drop-shadow(0 0 1.5px var(--accent)); }
+  .sh-hl { position: absolute; border: 1px dashed var(--accent); pointer-events: none; display: none; }
+  .sh-hl .h { position: absolute; width: 7px; height: 7px; background: var(--surface); border: 1.5px solid var(--accent); border-radius: 2px; pointer-events: auto; }
+  .sh-hl .h.nw { left: -4px; top: -4px; cursor: nwse-resize; } .sh-hl .h.se { right: -4px; bottom: -4px; cursor: nwse-resize; }
+  .sh-hl .h.ne { right: -4px; top: -4px; cursor: nesw-resize; } .sh-hl .h.sw { left: -4px; bottom: -4px; cursor: nesw-resize; }
+  .sh-hl .h.n { left: 50%; top: -4px; margin-left: -3px; cursor: ns-resize; } .sh-hl .h.s { left: 50%; bottom: -4px; margin-left: -3px; cursor: ns-resize; }
+  .sh-hl .h.e { right: -4px; top: 50%; margin-top: -3px; cursor: ew-resize; } .sh-hl .h.w { left: -4px; top: 50%; margin-top: -3px; cursor: ew-resize; }
+  .text-edit {
+    position: absolute; min-width: 120px; min-height: 28px; padding: 2px 4px; outline: none;
+    font: 500 20px/1.3 var(--font-ui); color: inherit; background: transparent; border: 1px dashed var(--accent); white-space: pre; z-index: 5;
+  }
+
+  /* ---------- toolbar: one row of icons, docks to the selection edge ---------- */
+  .tb {
+    position: absolute; display: flex; align-items: center; gap: 2px; padding: 4px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-control);
+    box-shadow: 0 10px 30px rgba(0,0,0,.24); z-index: 30; transition: opacity var(--dur-fast) var(--ease);
+  }
+  .tb.far { opacity: .55; }
+  .tb:hover { opacity: 1; }
+  .tb .sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+  .tb button {
+    width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: var(--r-control);
+    background: transparent; color: var(--text); cursor: pointer; position: relative;
+  }
+  .tb button:hover { background: var(--surface-sunken); }
+  .tb button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+  .tb button:disabled { color: var(--text-muted); opacity: .4; cursor: default; }
+  .tb button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .tb button svg { width: 18px; height: 18px; }
+  .tb .swatch { width: 18px; height: 18px; border-radius: 5px; border: 1px solid var(--border); }
+  .tb .swatch i { display: block; width: 16px; height: 4px; border-radius: 2px; margin: 14px 0 0 1px; background: var(--surface); }
+  .tb .act.pri { background: var(--accent); color: var(--accent-fg); }
+  .tb .act.pri:hover { background: color-mix(in srgb, var(--accent) 88%, white); }
+  .tb .tip {
+    position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+    padding: 3px 8px; border-radius: var(--r-inline); background: var(--surface-sunken); color: var(--text);
+    font-size: var(--fs-caption); white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity var(--dur-fast);
+  }
+  .tb.above .tip { top: auto; bottom: calc(100% + 6px); }
+  .tb button:hover .tip, .tb button:focus-visible .tip { opacity: 1; }
+  .tb .tip kbd { font-family: var(--font-mono); color: var(--text-muted); margin-left: 6px; }
+
+  .pop {
+    position: absolute; z-index: 40; width: 232px; padding: 10px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-panel);
+    box-shadow: 0 14px 36px rgba(0,0,0,.26); font-size: var(--fs-label); color: var(--text-muted);
+  }
+  .pop h4 { margin: 0 0 6px; font-size: var(--fs-caption); font-weight: 600; color: var(--text-muted); }
+  .pop .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 10px; }
+  .pop .grid button { aspect-ratio: 1; border-radius: var(--r-control); border: 1px solid var(--border); cursor: pointer; }
+  .pop .grid button[aria-pressed="true"] { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .pop .custom { display: flex; gap: 6px; align-items: center; margin-bottom: 10px; }
+  .pop .custom input[type=color] { width: 28px; height: 24px; border: 1px solid var(--border); border-radius: var(--r-inline); padding: 0; background: none; }
+  .pop .custom input[type=text] { flex: 1; font: 12px var(--font-mono); padding: 4px 6px; border: 1px solid var(--border); border-radius: var(--r-inline); background: var(--canvas); color: var(--text); }
+  .pop .widths { display: flex; gap: 6px; }
+  .pop .widths button { flex: 1; height: 28px; border: 1px solid var(--border); border-radius: var(--r-control); background: transparent; cursor: pointer; display: grid; place-items: center; }
+  .pop .widths button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+  .pop .widths i { display: block; width: 18px; border-radius: 2px; background: var(--text); }
+
+  /* ---------- toast ---------- */
+  .toast {
+    position: absolute; left: 50%; bottom: 56px; transform: translate(-50%, 8px);
+    display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 10px;
+    background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-control);
+    box-shadow: 0 12px 32px rgba(0,0,0,.24); font-size: var(--fs-label); opacity: 0; pointer-events: none;
+    transition: opacity var(--dur-move) var(--ease), transform var(--dur-move) var(--ease); z-index: 70;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  .toast.err { border-color: var(--danger); }
+  .toast .ico { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--success); color: #fff; }
+  .toast.err .ico { background: var(--danger); }
+  .toast button { font: inherit; color: var(--accent); background: transparent; border: 0; cursor: pointer; padding: 2px 4px; border-radius: var(--r-inline); }
+  .toast .code { font-family: var(--font-mono); font-size: var(--fs-caption); color: var(--text-muted); }
+
+  /* ---------- pin window ---------- */
+  .pin {
+    position: absolute; z-index: 15; border-radius: 4px; overflow: hidden;
+    box-shadow: 0 16px 48px rgba(0,0,0,.38), 0 0 0 1px rgba(0,0,0,.25); cursor: move;
+    background: linear-gradient(135deg, #dfe6f3, #e6e1ee); transform-origin: 0 0;
+  }
+  .pin .img { position: absolute; inset: 0; }
+  .pin .img .mini-win { position: absolute; background: #fff; border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.14); overflow: hidden; }
+  .pin .img .mini-win .bar { height: 14px; background: #ecebe7; border-bottom: 1px solid #d9d6cf; }
+  .pin .img .mini-win .body { height: 44px; margin: 8px; border-radius: 3px; background: repeating-linear-gradient(#fbfaf7 0 9px, #ece9e2 9px 10px); }
+  .pin .img svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .pin.hover-ring { outline: 2px solid var(--accent); }
+  .ctx {
+    position: absolute; z-index: 80; min-width: 200px; padding: 4px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-panel);
+    box-shadow: 0 14px 36px rgba(0,0,0,.28); font-size: var(--fs-label);
+  }
+  .ctx .it { display: flex; justify-content: space-between; gap: 16px; padding: 6px 10px; border-radius: var(--r-control); cursor: pointer; }
+  .ctx .it:hover { background: var(--accent-soft); }
+  .ctx .it kbd { font-family: var(--font-mono); color: var(--text-muted); font-size: var(--fs-caption); }
+  .ctx .hr { height: 1px; background: var(--border); margin: 4px 6px; }
+  .ctx .hd { padding: 4px 10px; font-size: var(--fs-caption); color: var(--text-muted); }
+  .ctx .chips { display: flex; gap: 4px; padding: 2px 8px 8px; }
+  .ctx .chips button { flex: 1; font: inherit; font-size: var(--fs-caption); padding: 4px 0; border: 1px solid var(--border); background: transparent; color: var(--text); border-radius: var(--r-inline); cursor: pointer; }
+  .ctx .chips button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+  /* ---------- settings window ---------- */
+  .settings { position: absolute; left: 50%; top: 60px; transform: translateX(-50%); width: 720px; max-width: calc(100% - 48px); z-index: 50; display: flex; }
+  .settings .nav { width: 168px; padding: 12px 8px; border-right: 1px solid var(--border); background: var(--surface-sunken); }
+  .settings .nav button { display: block; width: 100%; text-align: left; font: inherit; color: var(--text-muted); background: transparent; border: 0; border-radius: var(--r-control); padding: 7px 10px; cursor: pointer; }
+  .settings .nav button[aria-selected="true"] { background: var(--surface); color: var(--text); font-weight: 500; }
+  .settings .pane-x { flex: 1; padding: 20px 24px 24px; max-height: 560px; overflow: auto; }
+  .settings h3 { margin: 0 0 4px; font-size: var(--fs-group); font-weight: 600; }
+  .settings p.lead { margin: 0 0 16px; color: var(--text-muted); font-size: var(--fs-label); }
+  .set { display: grid; grid-template-columns: 1fr 1.1fr; align-items: center; gap: 16px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .set .lab b { display: block; font-weight: 500; }
+  .set .lab span { font-size: var(--fs-caption); color: var(--text-muted); }
+  .set input[type=text] { width: 100%; font: 12px var(--font-mono); padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-control); background: var(--canvas); color: var(--text); }
+  .set .row { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+  .set .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-control); overflow: hidden; }
+  .set .seg button { font: inherit; font-size: var(--fs-label); padding: 5px 10px; border: 0; background: transparent; color: var(--text-muted); cursor: pointer; }
+  .set .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); }
+  .set .sw { position: relative; width: 36px; height: 20px; border-radius: 999px; background: var(--border); border: 0; cursor: pointer; transition: background var(--dur-fast); }
+  .set .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform var(--dur-fast) var(--ease); }
+  .set .sw[aria-checked="true"] { background: var(--accent); }
+  .set .sw[aria-checked="true"]::after { transform: translateX(16px); }
+  .set .k { font: 12px var(--font-mono); padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--r-control); background: var(--canvas); color: var(--text); min-width: 96px; text-align: center; }
+  .settings .foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 24px; border-top: 1px solid var(--border); }
+  .settings .foot button { font: inherit; padding: 6px 14px; border-radius: var(--r-control); border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+  .settings .foot button.pri { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  .col { display: flex; flex-direction: column; }
+  @media (prefers-reduced-motion: reduce) { .tb, .toast, .set .sw::after { transition: none; } }
+</style>
+</head>
+<body>
+<div class="harness">
+  <h1>Iris · 截图工作台</h1>
+  <div class="seg" role="group" aria-label="场景">
+    <button data-scene="idle">空闲</button>
+    <button data-scene="hover">悬停窗口</button>
+    <button data-scene="selected">已框选</button>
+    <button data-scene="annotated">已标注</button>
+    <button data-scene="pins">贴图</button>
+    <button data-scene="settings">设置</button>
+  </div>
+  <div class="seg" role="group" aria-label="主题">
+    <button data-theme="light">浅色</button>
+    <button data-theme="dark">深色</button>
+  </div>
+  <span class="note">在舞台里直接操作：移动鼠标看窗口识别和放大镜，拖拽框选，按 1–9 / V / M / I 切换工具，点图形可编辑，Ctrl+T 贴图，Esc 逐层退出。托盘图标有历史和设置。</span>
+</div>
+
+<div class="stage" id="stage">
+  <div class="desk" id="desk">
+    <div class="win editor" data-title="notes.md — 编辑器" style="left:80px;top:70px;width:560px;height:330px">
+      <div class="bar"><i></i><span>notes.md — 编辑器</span></div>
+      <div class="body"># 发布前检查
+
+- [x] 引擎测试 99 项通过
+- [ ] 多屏 150% 下复测放大镜
+- [ ] 把快捷键写进 README
+- [ ] 贴图默认 100%，滚轮缩放
+- [ ] 设置页补"复制后同时保存"
+
+这里有一段要发给同事的话，先截个图标出来。</div>
+    </div>
+    <div class="win image" data-title="渲染结果" style="left:700px;top:110px;width:420px;height:214px">
+      <div class="bar"><i></i><span>渲染结果</span></div>
+      <div class="body"></div>
+    </div>
+    <div class="win dialog" data-title="保存截图？" style="left:520px;top:410px;width:300px;height:150px">
+      <div class="bar"><i></i><span>保存截图？</span></div>
+      <div class="body">文件已复制到剪贴板。要不要同时保存到图片文件夹？
+        <div class="btnrow"><span>不保存</span><span class="pri">保存</span></div></div>
+    </div>
+  </div>
+
+  <div class="taskbar">
+    <span>Iris 原型桌面</span>
+    <div class="tray">
+      <button id="tray-history" title="历史记录" aria-label="历史记录"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5M12 7v5l3 2"/></svg></button>
+      <button id="tray-settings" title="设置" aria-label="设置"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      <button id="tray-capture" title="截图  Ctrl+Alt+A" aria-label="截图"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg></button>
+      <span class="mono">16:20</span>
+    </div>
+  </div>
+
+  <!-- overlay -->
+  <div class="ov hidden" id="ov" tabindex="-1">
+    <div class="pane" id="p1"></div><div class="pane" id="p2"></div><div class="pane" id="p3"></div><div class="pane" id="p4"></div>
+    <div class="win-hl" id="winhl"><span class="lbl" id="winlbl"></span></div>
+    <div class="shapes" id="shapes"></div>
+    <div class="sel" id="sel">
+      <div class="move" id="selmove"></div>
+      <i class="h nw" data-h="nw"></i><i class="h n" data-h="n"></i><i class="h ne" data-h="ne"></i><i class="h e" data-h="e"></i>
+      <i class="h se" data-h="se"></i><i class="h s" data-h="s"></i><i class="h sw" data-h="sw"></i><i class="h w" data-h="w"></i>
+    </div>
+    <div class="sh-hl" id="shhl">
+      <i class="h nw" data-h="nw"></i><i class="h n" data-h="n"></i><i class="h ne" data-h="ne"></i><i class="h e" data-h="e"></i>
+      <i class="h se" data-h="se"></i><i class="h s" data-h="s"></i><i class="h sw" data-h="sw"></i><i class="h w" data-h="w"></i>
+    </div>
+    <div class="size-badge" id="sizeb"></div>
+    <div class="pos-badge" id="posb"></div>
+    <div class="loupe" id="loupe"><canvas width="11" height="11"></canvas><div class="row"><span><i class="sw" id="lsw"></i><b id="lhex">#000000</b></span><b id="lxy">0, 0</b></div></div>
+    <div class="hint" id="hint">拖拽框选 · 悬停识别窗口 · <kbd>Esc</kbd> 取消</div>
+    <div class="tb" id="tb"></div>
+    <div class="pop" id="pop" hidden></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"><span class="ico" id="tico">✓</span><span id="tmsg"></span><span class="code" id="tcode"></span><button id="tact" hidden></button></div>
+
+<script>
+(() => {
+  const stage = document.getElementById('stage'), ov = document.getElementById('ov');
+  const $ = (id) => document.getElementById(id);
+  const desk = $('desk'), shapesEl = $('shapes'), selEl = $('sel'), shhl = $('shhl'), tb = $('tb'), pop = $('pop');
+  const P = [$('p1'), $('p2'), $('p3'), $('p4')];
+  const S = { mode: 'idle', sel: null, shapes: [], selIdx: -1, tool: 'rect', color: '#F0433A', stroke: 3, num: 1, hoverWin: null, drag: null, pins: [], history: [], theme: document.documentElement.dataset.theme };
+  const STROKE_W = [1, 2, 3, 4, 6];
+  const PALETTE = ['#F0433A', '#FF8A3D', '#FFB020', '#22C55E', '#3B82F6', '#8B5CF6', '#EC4899', '#111111'];
+  const TOOLS = [
+    ['select', 'V', '选择 / 移动', '<path d="M5 3l14 9-6 1-3 6z"/>'],
+    ['rect', '1', '矩形', '<rect x="4" y="6" width="16" height="12" rx="1"/>'],
+    ['ellipse', '2', '椭圆', '<ellipse cx="12" cy="12" rx="8" ry="6"/>'],
+    ['arrow', '3', '箭头', '<path d="M5 19L19 5M11 5h8v8"/>'],
+    ['line', '4', '直线', '<path d="M5 19L19 5"/>'],
+    ['pencil', '5', '画笔', '<path d="M4 20c4-1 3-5 6-6s3-4 5-5 3-3 5-5"/><path d="M14 18l6-6 2 2-6 6-2-2z"/>'],
+    ['highlighter', '6', '荧光笔', '<path d="M9 11l4 4L20 8l-4-4-7 7zM9 15l-3 3h4l1-1"/>'],
+    ['mosaic', '7', '马赛克', '<path d="M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4zM4 16h4v4H4zM10 16h4v4h-4zM16 16h4v4h-4z"/>'],
+    ['text', '8', '文字', '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>'],
+    ['number', '9', '序号', '<circle cx="12" cy="12" r="8"/><path d="M10 9l2-1v8"/>'],
+    ['measure', 'M', '测量', '<path d="M3 17L17 3l4 4L7 21zM8 16l1.5 1.5M11 13l1.5 1.5M14 10l1.5 1.5M17 7l1.5 1.5"/>'],
+    ['picker', 'I', '取色', '<path d="M14 4l6 6-9 9H5v-6zM12 6l6 6"/>'],
+  ];
+  const ACTIONS = [
+    ['undo', 'Ctrl+Z', '撤销', '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'],
+    ['redo', 'Ctrl+Y', '重做', '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>'],
+    ['pin', 'Ctrl+T', '贴到屏幕', '<path d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6"/>'],
+    ['copy', 'Enter', '复制', '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/>'],
+    ['save', 'Ctrl+S', '保存', '<path d="M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6"/>'],
+    ['cancel', 'Esc', '取消', '<path d="M6 6l12 12M18 6L6 18"/>'],
+  ];
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const svg = (inner, attrs = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" ${attrs}>${inner}</svg>`;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const norm = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
+  const pt = (e) => { const r = stage.getBoundingClientRect(); return { x: Math.round(e.clientX - r.left), y: Math.round(e.clientY - r.top) }; };
+  const inside = (p, r) => p.x >= r.x && p.y >= r.y && p.x <= r.x + r.w && p.y <= r.y + r.h;
+
+  // ---------- windows on the fake desktop ----------
+  const wins = [...desk.querySelectorAll('.win')].map((el) => { const r = el.getBoundingClientRect(), s = stage.getBoundingClientRect(); return { el, title: el.dataset.title, x: r.left - s.left, y: r.top - s.top, w: r.width, h: r.height }; });
+  const winAt = (p) => wins.find((w) => inside(p, w));
+
+  // ---------- magnifier: samples the page via a tiny canvas painted from the DOM rect colours ----------
+  const lcv = $('loupe').querySelector('canvas'), lctx = lcv.getContext('2d');
+  const colorAt = (p) => {
+    // Stands in for the engine's `color` operation: a deterministic sample of the desktop.
+    const w = winAt(p);
+    if (!w) { const t = (p.x * 7 + p.y * 3) % 60; return [t + 200, t + 215, 235 - t]; }
+    if (w.el.classList.contains('image')) { const u = (p.x - w.x) / w.w, v = (p.y - w.y) / w.h; return [Math.round(127 + 115 * (1 - u) - 20 * v), Math.round(179 + 14 * u - 60 * v), Math.round(213 - 60 * u + 10 * v)]; }
+    if (w.el.classList.contains('editor')) return (p.y - w.y) % 10 < 9 && p.x > w.x + 30 && p.x < w.x + w.w - 20 ? [251, 250, 247] : [236, 233, 226];
+    return [255, 255, 255];
+  };
+  const hex = (c) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+  function drawLoupe(p) {
+    const C = 10; lcv.width = lcv.height = 11 * C; lctx.imageSmoothingEnabled = false;
+    for (let j = 0; j < 11; j++) for (let i = 0; i < 11; i++) { const c = colorAt({ x: p.x + i - 5, y: p.y + j - 5 }); lctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; lctx.fillRect(i * C, j * C, C, C); }
+    lctx.strokeStyle = 'rgba(0,0,0,.08)'; lctx.lineWidth = 1;
+    for (let k = 1; k < 11; k++) { lctx.beginPath(); lctx.moveTo(k * C, 0); lctx.lineTo(k * C, 11 * C); lctx.moveTo(0, k * C); lctx.lineTo(11 * C, k * C); lctx.stroke(); }
+    lctx.strokeStyle = 'var(--accent)'; lctx.lineWidth = 2; lctx.strokeRect(5 * C + 1, 5 * C + 1, C - 2, C - 2);
+    const L = $('loupe'); L.style.display = 'block';
+    const flipX = p.x > stage.clientWidth - 170, flipY = p.y > stage.clientHeight - 200;
+    L.style.left = (p.x + (flipX ? -150 : 18)) + 'px'; L.style.top = (p.y + (flipY ? -150 : 18)) + 'px';
+    $('lhex').textContent = hex(colorAt(p)); $('lsw').style.background = $('lhex').textContent; $('lxy').textContent = `${p.x}, ${p.y}`;
+  }
+
+  // ---------- overlay rendering ----------
+  function renderPanes() {
+    const W = stage.clientWidth, H = ov.clientHeight, s = S.sel;
+    if (!s) { P[0].style.cssText = `left:0;top:0;width:${W}px;height:${H}px`; P[1].style.display = P[2].style.display = P[3].style.display = 'none'; return; }
+    P[1].style.display = P[2].style.display = P[3].style.display = 'block';
+    P[0].style.cssText = `left:0;top:0;width:${W}px;height:${s.y}px`;
+    P[1].style.cssText = `left:0;top:${s.y + s.h}px;width:${W}px;height:${H - s.y - s.h}px`;
+    P[2].style.cssText = `left:0;top:${s.y}px;width:${s.x}px;height:${s.h}px`;
+    P[3].style.cssText = `left:${s.x + s.w}px;top:${s.y}px;width:${W - s.x - s.w}px;height:${s.h}px`;
+  }
+  function renderSel() {
+    const s = S.sel; selEl.style.display = s ? 'block' : 'none'; if (!s) return;
+    Object.assign(selEl.style, { left: s.x + 'px', top: s.y + 'px', width: s.w + 'px', height: s.h + 'px' });
+    $('sizeb').textContent = `${s.w} × ${s.h}`; $('sizeb').style.display = 'block';
+    const flip = s.y < 26; $('sizeb').style.left = s.x + 'px'; $('sizeb').style.top = (flip ? s.y + s.h + 6 : s.y - 24) + 'px';
+    $('posb').style.display = S.drag && S.drag.kind === 'new' ? 'block' : 'none';
+    if (S.drag && S.drag.kind === 'new') { $('posb').textContent = `${s.x}, ${s.y}`; $('posb').style.left = (s.x + s.w + 8) + 'px'; $('posb').style.top = (s.y + s.h + 6) + 'px'; }
+    selEl.classList.toggle('adjust', S.mode === 'selected' && S.tool === 'select');
+  }
+  function renderWinHl() {
+    const w = S.hoverWin; $('winhl').style.display = w && S.mode === 'idle' ? 'block' : 'none'; if (!w) return;
+    Object.assign($('winhl').style, { left: w.x + 'px', top: w.y + 'px', width: w.w + 'px', height: w.h + 'px' }); $('winlbl').textContent = `${w.title} · ${w.w} × ${w.h}`;
+  }
+  const shapeBox = (sh) => sh.type === 'arrow' || sh.type === 'line' ? norm({ x: sh.x, y: sh.y }, { x: sh.x2, y: sh.y2 }) : sh.type === 'pencil' || sh.type === 'highlighter' ? norm({ x: Math.min(...sh.pts.map((p) => p[0])), y: Math.min(...sh.pts.map((p) => p[1])) }, { x: Math.max(...sh.pts.map((p) => p[0])), y: Math.max(...sh.pts.map((p) => p[1])) }) : sh.type === 'text' ? { x: sh.x, y: sh.y, w: sh.w, h: sh.h } : sh.type === 'number' ? { x: sh.x - 12, y: sh.y - 12, w: 24, h: 24 } : { x: sh.x, y: sh.y, w: sh.w, h: sh.h };
+  function shapeSvg(sh, i) {
+    const c = sh.color || '#111', st = sh.stroke || 3;
+    const cls = `class="sh ${S.selIdx === i ? 'sel-sh' : ''}" data-i="${i}"`;
+    const common = `${cls} fill="none" stroke="${c}" stroke-width="${st}" stroke-linecap="round" stroke-linejoin="round"`;
+    // Thin strokes get a wide transparent twin so they are easy to grab (the host does the same in its hit test).
+    const ghost = (inner) => inner.replace(/class="sh[^"]*"/, `class="sh hit" data-i="${i}"`).replace(/stroke="[^"]*"/, 'stroke="transparent"').replace(/stroke-width="[^"]*"/, 'stroke-width="16"').replace(/stroke-opacity="[^"]*" ?/, '');
+    switch (sh.type) {
+      case 'rect': return `<rect ${common} x="${sh.x}" y="${sh.y}" width="${sh.w}" height="${sh.h}" pointer-events="all"/>`;
+      case 'ellipse': return `<ellipse ${common} cx="${sh.x + sh.w / 2}" cy="${sh.y + sh.h / 2}" rx="${sh.w / 2}" ry="${sh.h / 2}" pointer-events="all"/>`;
+      case 'arrow': { const a = Math.atan2(sh.y2 - sh.y, sh.x2 - sh.x), hl = Math.max(12, st * 4); return ghost(`<line class="sh" x1="${sh.x}" y1="${sh.y}" x2="${sh.x2}" y2="${sh.y2}" stroke="${c}" stroke-width="${st}"/>`) + `<line ${common} x1="${sh.x}" y1="${sh.y}" x2="${sh.x2}" y2="${sh.y2}"/><path d="M${sh.x2} ${sh.y2} L${sh.x2 - hl * Math.cos(a - 0.5)} ${sh.y2 - hl * Math.sin(a - 0.5)} M${sh.x2} ${sh.y2} L${sh.x2 - hl * Math.cos(a + 0.5)} ${sh.y2 - hl * Math.sin(a + 0.5)}" stroke="${c}" stroke-width="${st}" fill="none" stroke-linecap="round" pointer-events="none"/>`; }
+      case 'line': return ghost(`<line class="sh" x1="${sh.x}" y1="${sh.y}" x2="${sh.x2}" y2="${sh.y2}" stroke="${c}" stroke-width="${st}"/>`) + `<line ${common} x1="${sh.x}" y1="${sh.y}" x2="${sh.x2}" y2="${sh.y2}"/>`;
+      case 'pencil': return ghost(`<polyline class="sh" points="${sh.pts.map((p) => p.join(',')).join(' ')}" stroke="${c}" stroke-width="${st}"/>`) + `<polyline ${common} points="${sh.pts.map((p) => p.join(',')).join(' ')}"/>`;
+      case 'highlighter': return ghost(`<polyline class="sh" points="${sh.pts.map((p) => p.join(',')).join(' ')}" stroke="${c}" stroke-width="16"/>`) + `<polyline ${common} points="${sh.pts.map((p) => p.join(',')).join(' ')}" stroke-opacity=".38" stroke-width="16"/>`;
+      case 'mosaic': return `<rect ${common} x="${sh.x}" y="${sh.y}" width="${sh.w}" height="${sh.h}" stroke="none" fill="url(#mos)" pointer-events="all"/><rect x="${sh.x}" y="${sh.y}" width="${sh.w}" height="${sh.h}" fill="none" stroke="${c}" stroke-width="1" stroke-opacity=".5" pointer-events="none"/>`;
+      case 'text': return `<text ${cls} x="${sh.x}" y="${sh.y + (sh.size || 20)}" font-size="${sh.size || 20}" font-family="system-ui, 'Microsoft YaHei', sans-serif" fill="${c}" pointer-events="all">${esc(sh.text)}</text>`;
+      case 'number': return `<g ${cls} pointer-events="all"><circle cx="${sh.x}" cy="${sh.y}" r="12" fill="${c}" stroke="#fff" stroke-width="2"/><text x="${sh.x}" y="${sh.y + 5}" text-anchor="middle" font-size="13" font-weight="600" fill="#fff" font-family="system-ui">${sh.n}</text></g>`;
+      case 'measure': { const d = Math.round(Math.hypot(sh.w, sh.h)); return ghost(`<line class="sh" x1="${sh.x}" y1="${sh.y}" x2="${sh.x + sh.w}" y2="${sh.y + sh.h}" stroke="${c}" stroke-width="${st}"/>`) + `<line ${common} x1="${sh.x}" y1="${sh.y}" x2="${sh.x + sh.w}" y2="${sh.y + sh.h}" stroke-dasharray="4 3"/><rect x="${sh.x + sh.w / 2 - 44}" y="${sh.y + sh.h / 2 - 11}" width="88" height="22" rx="4" fill="var(--surface)" stroke="${c}" pointer-events="none"/><text x="${sh.x + sh.w / 2}" y="${sh.y + sh.h / 2 + 4}" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="${c}" pointer-events="none">${Math.abs(sh.w)} × ${Math.abs(sh.h)} · ${d}px</text>`; }
+    }
+    return '';
+  }
+  function renderShapes() {
+    shapesEl.innerHTML = `<svg><defs><pattern id="mos" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#9a9a9a"/><rect width="4" height="4" fill="#bdbdbd"/><rect x="4" y="4" width="4" height="4" fill="#bdbdbd"/></pattern></defs>${S.shapes.map(shapeSvg).join('')}</svg>`;
+    renderShHl();
+  }
+  function renderShHl() {
+    const i = S.selIdx; shhl.style.display = i >= 0 && S.mode === 'selected' ? 'block' : 'none'; if (i < 0) return;
+    const b = shapeBox(S.shapes[i]); Object.assign(shhl.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' });
+  }
+
+  // ---------- toolbar ----------
+  function buildToolbar() {
+    tb.innerHTML = TOOLS.map(([t, k, l, i]) => `<button data-tool="${t}" aria-pressed="${t === S.tool}" aria-label="${l}">${svg(i)}<span class="tip">${l}<kbd>${k}</kbd></span></button>`).join('')
+      + `<span class="sep"></span>` + ACTIONS.slice(0, 2).map(([a, k, l, i]) => `<button data-act="${a}" aria-label="${l}" ${a === 'undo' && !S.shapes.length ? 'disabled' : ''}>${svg(i)}<span class="tip">${l}<kbd>${k}</kbd></span></button>`).join('')
+      + `<span class="sep"></span><button data-act="color" aria-label="颜色与粗细"><span class="swatch" style="background:${S.color}"><i style="height:${S.stroke}px"></i></span><span class="tip">颜色与粗细</span></button>`
+      + `<span class="sep"></span>` + ACTIONS.slice(2).map(([a, k, l, i], n) => `<button data-act="${a}" class="act ${n === 1 ? 'pri' : ''}" aria-label="${l}">${svg(i)}<span class="tip">${l}<kbd>${k}</kbd></span></button>`).join('');
+    tb.querySelectorAll('[data-tool]').forEach((b) => b.onclick = () => setTool(b.dataset.tool));
+    tb.querySelector('[data-act=color]').onclick = (e) => openColorPop(e.currentTarget);
+    tb.querySelectorAll('[data-act]').forEach((b) => b.onclick = b.onclick || ((e) => { closePop(); act(b.dataset.act); }));
+  }
+  function dockToolbar() {
+    const s = S.sel; if (!s || S.mode !== 'selected') { tb.style.display = 'none'; return; }
+    tb.style.display = 'flex'; const W = stage.clientWidth, H = ov.clientHeight, tw = tb.offsetWidth, th = tb.offsetHeight;
+    let left = s.x + s.w - tw; left = clamp(left, 8, W - tw - 8);
+    let top = s.y + s.h + 8; const above = top + th > H - 8; if (above) top = s.y - th - 8;
+    Object.assign(tb.style, { left: left + 'px', top: Math.max(8, top) + 'px' }); tb.classList.toggle('above', above);
+  }
+  function openColorPop(anchor) {
+    pop.hidden = false;
+    pop.innerHTML = `<h4>颜色</h4><div class="grid">${PALETTE.map((c) => `<button style="background:${c}" data-c="${c}" aria-pressed="${c === S.color}" aria-label="${c}"></button>`).join('')}</div>
+      <div class="custom"><input type="color" value="${S.color}" aria-label="自定义颜色"><input type="text" value="${S.color}" aria-label="十六进制"></div>
+      <h4>粗细</h4><div class="widths">${STROKE_W.map((w) => `<button data-w="${w}" aria-pressed="${w === S.stroke}"><i style="height:${w}px"></i></button>`).join('')}</div>`;
+    const r = anchor.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+    pop.style.left = clamp(r.left - sr.left - 100, 8, stage.clientWidth - 240) + 'px'; pop.style.top = (r.top - sr.top + 40) + 'px';
+    pop.querySelector('input[type=color]').oninput = (e) => { setColor(e.target.value.toUpperCase()); pop.querySelector('input[type=text]').value = S.color; };
+    pop.querySelector('input[type=text]').onchange = (e) => { if (/^#[0-9a-f]{6}$/i.test(e.target.value)) setColor(e.target.value.toUpperCase()); };
+    pop.querySelectorAll('[data-c]').forEach((b) => b.onclick = () => setColor(b.dataset.c));
+    pop.querySelectorAll('[data-w]').forEach((b) => b.onclick = () => setStroke(+b.dataset.w));
+  }
+  function closePop() { pop.hidden = true; }
+  function setColor(c) { S.color = c; if (S.selIdx >= 0) { S.shapes[S.selIdx].color = c; renderShapes(); } pop.querySelectorAll('[data-c]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.c === c)); buildToolbar(); }
+  function setStroke(w) { S.stroke = w; if (S.selIdx >= 0) { S.shapes[S.selIdx].stroke = w; renderShapes(); } pop.querySelectorAll('[data-w]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.w === w)); buildToolbar(); }
+  function setTool(t) { S.tool = t; S.selIdx = -1; if (t !== 'select') commitText(); closePop(); buildToolbar(); renderShapes(); ov.style.cursor = t === 'select' ? 'default' : t === 'picker' ? 'copy' : t === 'text' || t === 'number' ? 'text' : 'crosshair'; }
+
+  // ---------- actions ----------
+  let toastTimer;
+  function toast(msg, opts = {}) { const t = $('toast'); $('tmsg').textContent = msg; $('tico').textContent = opts.err ? '!' : '✓'; $('tcode').textContent = opts.code || ''; $('tact').hidden = !opts.action; $('tact').textContent = opts.action || ''; $('tact').onclick = opts.onAction || null; t.classList.toggle('err', !!opts.err); t.classList.add('show'); clearTimeout(toastTimer); if (!opts.sticky) toastTimer = setTimeout(() => t.classList.remove('show'), 2200); }
+  function snapshotShapes() { return S.shapes.map((s) => JSON.parse(JSON.stringify(s))); }
+  function undoStackPush() { S.undo = S.undo || []; S.undo.push(snapshotShapes()); S.redo = []; }
+  function act(a) {
+    const s = S.sel; if (!s) return;
+    if (a === 'undo') { commitText(); if (!S.undo || !S.undo.length) return; S.redo.push(snapshotShapes()); S.shapes = S.undo.pop(); S.selIdx = -1; renderShapes(); buildToolbar(); return; }
+    if (a === 'redo') { if (!S.redo || !S.redo.length) return; S.undo.push(snapshotShapes()); S.shapes = S.redo.pop(); S.selIdx = -1; renderShapes(); buildToolbar(); return; }
+    if (a === 'cancel') { if (S.selIdx >= 0) { S.selIdx = -1; renderShapes(); return; } endOverlay(); return; }
+    if (a === 'copy' || a === 'save') { commitText(); const what = a === 'copy' ? '已复制到剪贴板' : '已保存'; toast(`${what} · ${s.w} × ${s.h} · ${S.shapes.length} 个图形`, { code: a === 'save' ? '图片\\Iris\\capture-2026-12-26_16-20-03.png' : '', action: a === 'save' ? '打开文件夹' : '', onAction: () => toast('已打开文件夹') }); S.history.unshift({ w: s.w, h: s.h, t: new Date(), shapes: snapshotShapes() }); endOverlay(); return; }
+    if (a === 'pin') { commitText(); makePin(s, snapshotShapes()); S.history.unshift({ w: s.w, h: s.h, t: new Date(), shapes: snapshotShapes() }); toast(`已贴到屏幕 · ${s.w} × ${s.h}`, { code: 'Ctrl+滚轮缩放 · 右键菜单' }); endOverlay(); return; }
+  }
+  function endOverlay() { ov.classList.add('hidden'); S.mode = 'idle'; S.sel = null; S.shapes = []; S.selIdx = -1; closePop(); renderPanes(); renderSel(); renderShapes(); dockToolbar(); $('loupe').style.display = 'none'; }
+  function startOverlay() { ov.classList.remove('hidden'); S.mode = 'idle'; S.sel = null; S.shapes = []; S.undo = []; S.selIdx = -1; setTool('rect'); renderPanes(); renderSel(); renderShapes(); $('hint').style.display = 'block'; ov.focus(); }
+
+  // ---------- pins ----------
+  function makePin(sel, shapes) {
+    const pin = document.createElement('div'); pin.className = 'pin';
+    const z = 1; Object.assign(pin.style, { left: (sel.x + 40) + 'px', top: (sel.y + 60) + 'px', width: sel.w + 'px', height: sel.h + 'px' });
+    // Stand-in for the engine's PNG: a static copy of the captured region of the fake desktop.
+    const snap = desk.cloneNode(true); snap.style.cssText = `position:absolute;left:${-sel.x}px;top:${-sel.y}px;width:${desk.offsetWidth}px;height:${desk.offsetHeight}px;pointer-events:none`;
+    pin.innerHTML = `<div class="img"></div>`; pin.firstChild.appendChild(snap);
+    pin.firstChild.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 ${sel.w} ${sel.h}" preserveAspectRatio="none" style="pointer-events:none">${shapes.map(shapeSvg).join('')}</svg>`);
+    stage.appendChild(pin); S.pins.push(pin);
+    const st = { zoom: z, drag: null, opacity: 1 };
+    pin.addEventListener('pointerdown', (e) => { if (e.button === 2) return; st.drag = { px: e.clientX, py: e.clientY, x: pin.offsetLeft, y: pin.offsetTop }; pin.setPointerCapture(e.pointerId); e.stopPropagation(); });
+    pin.addEventListener('pointermove', (e) => { if (!st.drag) return; pin.style.left = (st.drag.x + e.clientX - st.drag.px) + 'px'; pin.style.top = (st.drag.y + e.clientY - st.drag.py) + 'px'; });
+    pin.addEventListener('pointerup', () => st.drag = null);
+    pin.addEventListener('wheel', (e) => { e.preventDefault(); st.zoom = clamp(st.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), 0.25, 8); applyPin(); }, { passive: false });
+    pin.addEventListener('contextmenu', (e) => { e.preventDefault(); pinMenu(e, pin, st); });
+    pin.addEventListener('dblclick', () => { st.zoom = 1; applyPin(); });
+    function applyPin() { pin.style.width = (sel.w * st.zoom) + 'px'; pin.style.height = (sel.h * st.zoom) + 'px'; pin.style.opacity = st.opacity; }
+    applyPin();
+  }
+  function pinMenu(e, pin, st) {
+    closeCtx(); const m = document.createElement('div'); m.className = 'ctx'; const r = stage.getBoundingClientRect();
+    m.innerHTML = `<div class="hd">贴图 ${Math.round(st.zoom * 100)}%</div>
+      <div class="it">复制图片<kbd>Ctrl+C</kbd></div><div class="it">另存为…</div><div class="hr"></div>
+      <div class="hd">缩放</div><div class="chips"><button data-z="0.5">50%</button><button data-z="1" aria-pressed="${st.zoom === 1}">100%</button><button data-z="2">200%</button><button data-z="fit">适应</button></div>
+      <div class="hd">透明度</div><div class="chips">${[0.25, 0.5, 0.75, 1].map((o) => `<button data-o="${o}" aria-pressed="${st.opacity === o}">${o * 100}%</button>`).join('')}</div><div class="hr"></div>
+      <div class="it">鼠标穿透<kbd>Ctrl+鼠标</kbd></div><div class="it">关闭<kbd>Esc</kbd></div>`;
+    stage.appendChild(m); m.style.left = clamp(e.clientX - r.left, 0, stage.clientWidth - 210) + 'px'; m.style.top = clamp(e.clientY - r.top, 0, stage.clientHeight - 330) + 'px';
+    m.querySelector('[data-z="fit"]').onclick = () => { st.zoom = clamp((stage.clientHeight - 120) / pin.height * st.zoom, 0.25, 8); applyPin(); };
+    m.querySelectorAll('[data-z]').forEach((b) => b.onclick = b.onclick || (() => { st.zoom = +b.dataset.z; applyPin(); }));
+    m.querySelectorAll('[data-o]').forEach((b) => b.onclick = () => { st.opacity = +b.dataset.o; applyPin(); });
+    m.querySelectorAll('.it')[0].onclick = () => toast('已复制贴图'); m.querySelectorAll('.it')[3].onclick = () => { pin.remove(); closeCtx(); toast('贴图已关闭，原图保留在保存位置'); };
+    setTimeout(() => document.addEventListener('pointerdown', closeCtx, { once: true }), 0);
+  }
+  function closeCtx() { stage.querySelectorAll('.ctx').forEach((m) => m.remove()); }
+
+  // ---------- text editing ----------
+  let textEl = null, textShape = null;
+  function openText(p) { commitText(); textShape = { type: 'text', x: p.x, y: p.y, w: 120, h: 24, text: '', color: S.color, size: 20 }; textEl = document.createElement('div'); textEl.className = 'text-edit'; textEl.contentEditable = 'true'; textEl.style.left = p.x + 'px'; textEl.style.top = p.y + 'px'; textEl.style.color = S.color; shapesEl.appendChild(textEl); textEl.focus(); }
+  function commitText() { if (!textEl) return; const t = textEl.innerText.replace(/\n$/, ''); textShape.text = t; const r = textEl.getBoundingClientRect(), sr = stage.getBoundingClientRect(); textShape.w = Math.max(20, r.width); textShape.h = Math.max(20, r.height); textEl.remove(); textEl = null; if (t) { undoStackPush(); S.shapes.push(textShape); } textShape = null; renderShapes(); buildToolbar(); }
+  function cancelText() { if (!textEl) return; textEl.remove(); textEl = null; textShape = null; }
+
+  // ---------- pointer interaction on the overlay ----------
+  const handleAt = (p) => { if (!S.sel || S.mode !== 'selected') return null; const s = S.sel, m = 7; const cx = [[s.x, s.y, 'nw'], [s.x + s.w / 2, s.y, 'n'], [s.x + s.w, s.y, 'ne'], [s.x + s.w, s.y + s.h / 2, 'e'], [s.x + s.w, s.y + s.h, 'se'], [s.x + s.w / 2, s.y + s.h, 's'], [s.x, s.y + s.h, 'sw'], [s.x, s.y + s.h / 2, 'w']]; const h = cx.find(([x, y]) => Math.abs(p.x - x) <= m && Math.abs(p.y - y) <= m); return h ? h[2] : null; };
+  const shapeAt = (p) => { for (let i = S.shapes.length - 1; i >= 0; i--) { const b = shapeBox(S.shapes[i]); const pad = S.shapes[i].type === 'text' || S.shapes[i].type === 'number' ? 4 : 8; if (p.x >= b.x - pad && p.y >= b.y - pad && p.x <= b.x + b.w + pad && p.y <= b.y + b.h + pad) return i; } return -1; };
+  function clampToSel(p) { const s = S.sel; return { x: clamp(p.x, s.x, s.x + s.w), y: clamp(p.y, s.y, s.y + s.h) }; }
+
+  ov.addEventListener('pointermove', (e) => {
+    const p = pt(e);
+    if (S.mode === 'idle') { const w = winAt(p); if (w !== S.hoverWin) { S.hoverWin = w; renderWinHl(); } ov.style.cursor = w ? 'pointer' : 'crosshair'; }
+    if (S.drag) {
+      const d = S.drag;
+      if (d.kind === 'new') { const n = norm(d.start, p); S.sel = n; renderPanes(); renderSel(); dockToolbar(); }
+      else if (d.kind === 'moveSel') { S.sel = { ...d.orig, x: clamp(d.orig.x + p.x - d.start.x, 0, stage.clientWidth - d.orig.w), y: clamp(d.orig.y + p.y - d.start.y, 0, ov.clientHeight - d.orig.h) }; renderPanes(); renderSel(); dockToolbar(); }
+      else if (d.kind === 'resizeSel') { const o = d.orig, n = norm({ x: d.h.includes('w') ? p.x : o.x, y: d.h.includes('n') ? p.y : o.y }, { x: d.h.includes('e') ? p.x : o.x + o.w, y: d.h.includes('s') ? p.y : o.y + o.h }); if (n.w >= 4 && n.h >= 4) S.sel = n; renderPanes(); renderSel(); dockToolbar(); }
+      else if (d.kind === 'draw') { const q = clampToSel(p), sh = S.shapes[S.shapes.length - 1]; if (sh.type === 'rect' || sh.type === 'mosaic') { const n = norm({ x: d.start.x, y: d.start.y }, q); sh.x = n.x; sh.y = n.y; sh.w = n.w; sh.h = n.h; } else if (sh.type === 'arrow' || sh.type === 'line' || sh.type === 'measure') { sh.x2 = q.x; sh.y2 = q.y; sh.w = q.x - sh.x; sh.h = q.y - sh.y; } else if (sh.type === 'pencil' || sh.type === 'highlighter') { const l = sh.pts[sh.pts.length - 1]; if (Math.hypot(q.x - l[0], q.y - l[1]) >= 2) sh.pts.push([q.x, q.y]); } renderShapes(); }
+      else if (d.kind === 'moveShape') { const sh = S.shapes[d.i], b = shapeBox(sh), dx = p.x - d.start.x, dy = p.y - d.start.y; if (sh.x !== undefined) sh.x = clamp(d.b.x + dx, S.sel.x, S.sel.x + S.sel.w - b.w); if (sh.y !== undefined) sh.y = clamp(d.b.y + dy, S.sel.y, S.sel.y + S.sel.h - b.h); if (sh.x2 !== undefined) { sh.x2 = d.b.x + d.b.w + dx; sh.y2 = d.b.y + d.b.h + dy; } if (sh.pts) sh.pts = d.pts.map(([x, y]) => [x + dx, y + dy]); if (sh.type === 'arrow' || sh.type === 'line' || sh.type === 'measure') { sh.w = sh.x2 - sh.x; sh.h = sh.y2 - sh.y; } renderShapes(); }
+      else if (d.kind === 'resizeShape') { const sh = S.shapes[d.i], q = clampToSel(p), o = d.b; const n = norm({ x: d.h.includes('w') ? q.x : o.x, y: d.h.includes('n') ? q.y : o.y }, { x: d.h.includes('e') ? q.x : o.x + o.w, y: d.h.includes('s') ? q.y : o.y + o.h }); if (n.w < 2 || n.h < 2) return; if (sh.type === 'arrow' || sh.type === 'line' || sh.type === 'measure') { sh.x = d.h.includes('w') ? n.x : o.x + o.w; sh.y = d.h.includes('n') ? n.y : o.y + o.h; if (d.h === 'n' || d.h === 's' || d.h === 'e' || d.h === 'w') { sh.x = o.x; sh.y = o.y; } sh.x2 = d.h.includes('e') ? n.x + n.w : o.x; sh.y2 = d.h.includes('s') ? n.y + n.h : o.y; if (d.h === 'n' || d.h === 's' || d.h === 'e' || d.h === 'w') { sh.x2 = n.x + n.w; sh.y2 = n.y + n.h; } sh.w = sh.x2 - sh.x; sh.h = sh.y2 - sh.y; } else if (sh.pts) { const sx = n.w / o.w, sy = n.h / o.h; sh.pts = d.pts.map(([x, y]) => [n.x + (x - o.x) * sx, n.y + (y - o.y) * sy]); } else { sh.x = n.x; sh.y = n.y; sh.w = n.w; sh.h = n.h; if (sh.type === 'text') sh.w = n.w; } renderShapes(); }
+      return;
+    }
+    if (S.mode === 'selected') {
+      const h = handleAt(p); let cur = h ? (h.length === 2 ? (h === 'nw' || h === 'se' ? 'nwse-resize' : 'nesw-resize') : (h === 'n' || h === 's' ? 'ns-resize' : 'ew-resize')) : null;
+      if (!cur && S.tool === 'select') cur = inside(p, S.sel) ? 'move' : 'default';
+      if (!cur && S.tool !== 'select' && shapeAt(p) >= 0) cur = 'move';
+      ov.style.cursor = cur || (S.tool === 'picker' ? 'copy' : S.tool === 'text' || S.tool === 'number' ? 'text' : 'crosshair');
+    }
+    if (S.mode !== 'selected' || S.tool !== 'select') drawLoupe(p); else $('loupe').style.display = 'none';
+    tb.classList.toggle('far', S.mode === 'selected' && !inside(p, { x: tb.offsetLeft - 60, y: tb.offsetTop - 60, w: tb.offsetWidth + 120, h: tb.offsetHeight + 120 }) && !inside(p, S.sel));
+  });
+  ov.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return; closePop(); const p = pt(e); ov.focus();
+    if (S.mode === 'idle') { S.drag = { kind: 'new', start: p, hover: S.hoverWin }; ov.setPointerCapture(e.pointerId); return; }
+    if (S.mode !== 'selected') return;
+    const h = handleAt(p);
+    if (h) { S.drag = { kind: 'resizeSel', h, orig: S.sel }; return; }
+    if (textEl && !textEl.contains(e.target)) commitText();
+    if (S.tool === 'select') { if (inside(p, S.sel)) { const i = shapeAt(p); if (i >= 0) { S.selIdx = i; renderShapes(); buildToolbar(); const sh = S.shapes[i]; S.drag = { kind: 'moveShape', i, start: p, b: shapeBox(sh), pts: sh.pts && sh.pts.map((q) => [...q]) }; } else { S.selIdx = -1; renderShapes(); S.drag = { kind: 'moveSel', start: p, orig: S.sel }; } } else { S.selIdx = -1; renderShapes(); } return; }
+    if (S.tool === 'picker') { const c = hex(colorAt(clampToSel(p))); toast(`已复制颜色 ${c}`, { code: '取色后回到原工具' }); setTool(S.prevTool || 'rect'); return; }
+    if (S.tool === 'text') { openText(clampToSel(p)); return; }
+    if (S.tool === 'number') { undoStackPush(); S.shapes.push({ type: 'number', x: clampToSel(p).x, y: clampToSel(p).y, n: S.num++, color: S.color }); renderShapes(); buildToolbar(); return; }
+    const i = shapeAt(p); if (i >= 0) { S.selIdx = i; renderShapes(); buildToolbar(); const sh = S.shapes[i]; S.drag = { kind: 'moveShape', i, start: p, b: shapeBox(sh), pts: sh.pts && sh.pts.map((q) => [...q]) }; return; }
+    const q = clampToSel(p); let sh;
+    if (S.tool === 'pencil' || S.tool === 'highlighter') sh = { type: S.tool, pts: [[q.x, q.y]], color: S.color, stroke: S.stroke };
+    else if (S.tool === 'arrow' || S.tool === 'line' || S.tool === 'measure') sh = { type: S.tool, x: q.x, y: q.y, x2: q.x, y2: q.y, w: 0, h: 0, color: S.color, stroke: S.stroke };
+    else sh = { type: S.tool, x: q.x, y: q.y, w: 0, h: 0, color: S.color, stroke: S.stroke };
+    undoStackPush(); S.shapes.push(sh); S.selIdx = -1; S.drag = { kind: 'draw', start: q }; ov.setPointerCapture(e.pointerId); renderShapes();
+  });
+  ov.addEventListener('pointerup', (e) => {
+    if (!S.drag) return; const d = S.drag; S.drag = null; const p = pt(e);
+    if (d.kind === 'new') { const n = S.sel || { w: 0, h: 0 }; if (n.w < 4 || n.h < 4) { const w = d.hover && winAt(p) === d.hover ? d.hover : winAt(p); if (w) { S.sel = { x: w.x, y: w.y, w: w.w, h: w.h }; S.hoverWin = null; } else { S.sel = null; renderPanes(); renderSel(); return; } } S.mode = 'selected'; S.undo = []; $('hint').style.display = 'none'; renderWinHl(); renderPanes(); renderSel(); dockToolbar(); buildToolbar(); return; }
+    if (d.kind === 'draw') { const sh = S.shapes[S.shapes.length - 1]; const tiny = (sh.w !== undefined && sh.w < 2 && sh.h < 2 && (sh.type === 'rect' || sh.type === 'mosaic' || sh.type === 'ellipse' || sh.type === 'arrow' || sh.type === 'line')) || (sh.pts && sh.pts.length < 2); if (tiny) { S.shapes.pop(); S.undo.pop(); } renderShapes(); buildToolbar(); }
+    if (d.kind === 'moveShape' || d.kind === 'resizeShape') renderShHl();
+  });
+  // Shape handles live outside the svg; route them.
+  shhl.addEventListener('pointerdown', (e) => { const h = e.target.dataset.h; if (!h) return; e.stopPropagation(); const sh = S.shapes[S.selIdx]; S.drag = { kind: 'resizeShape', i: S.selIdx, h, b: shapeBox(sh), pts: sh.pts && sh.pts.map((q) => [...q]) }; ov.setPointerCapture(e.pointerId); });
+
+  // ---------- keyboard ----------
+  const toolByKey = Object.fromEntries(TOOLS.map(([t, k]) => [k, t]));
+  document.addEventListener('keydown', (e) => {
+    const inSettings = document.querySelector('.settings'); if (inSettings) { if (e.key === 'Escape') { inSettings.remove(); e.preventDefault(); } return; }
+    if (ov.classList.contains('hidden')) { if ((e.ctrlKey || e.metaKey) && e.altKey && e.key.toLowerCase() === 'a') { e.preventDefault(); startOverlay(); } return; }
+    const k = e.key, mod = e.ctrlKey || e.metaKey;
+    if (textEl) { if (k === 'Escape') { cancelText(); e.preventDefault(); } else if (k === 'Enter' && !e.shiftKey) { commitText(); e.preventDefault(); } return; }
+    if (mod && k.toLowerCase() === 'z') { act('undo'); e.preventDefault(); return; }
+    if (mod && k.toLowerCase() === 'y') { act('redo'); e.preventDefault(); return; }
+    if (mod && k.toLowerCase() === 't') { act('pin'); e.preventDefault(); return; }
+    if (mod && k.toLowerCase() === 's') { act('save'); e.preventDefault(); return; }
+    if (mod && k.toLowerCase() === 'c') { act('copy'); e.preventDefault(); return; }
+    if (k === 'Escape') { act('cancel'); e.preventDefault(); return; }
+    if (k === 'Enter') { if (S.mode === 'selected') act('copy'); e.preventDefault(); return; }
+    if (k === 'Delete' || k === 'Backspace') { if (S.selIdx >= 0) { undoStackPush(); S.shapes.splice(S.selIdx, 1); S.selIdx = -1; renderShapes(); buildToolbar(); e.preventDefault(); } return; }
+    if (S.selIdx >= 0 && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(k)) { const sh = S.shapes[S.selIdx], st = e.shiftKey ? 10 : 1, dx = k === 'ArrowLeft' ? -st : k === 'ArrowRight' ? st : 0, dy = k === 'ArrowUp' ? -st : k === 'ArrowDown' ? st : 0; if (sh.x !== undefined) sh.x += dx; if (sh.y !== undefined) sh.y += dy; if (sh.x2 !== undefined) { sh.x2 += dx; sh.y2 += dy; } if (sh.pts) sh.pts = sh.pts.map(([x, y]) => [x + dx, y + dy]); renderShapes(); renderShHl(); e.preventDefault(); return; }
+    if (S.mode === 'selected' && S.selIdx < 0 && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(k)) { const st = e.shiftKey ? 10 : 1; S.sel = { ...S.sel, x: S.sel.x + (k === 'ArrowLeft' ? -st : k === 'ArrowRight' ? st : 0), y: S.sel.y + (k === 'ArrowUp' ? -st : k === 'ArrowDown' ? st : 0) }; renderPanes(); renderSel(); dockToolbar(); e.preventDefault(); return; }
+    if (toolByKey[k] && !mod) { setTool(toolByKey[k]); e.preventDefault(); }
+  });
+
+  // ---------- tray: history and settings ----------
+  $('tray-capture').onclick = () => startOverlay();
+  $('tray-history').onclick = () => { closeCtx(); document.querySelectorAll('.tray-menu,.settings').forEach((m) => m.remove()); const m = document.createElement('div'); m.className = 'tray-menu';
+    m.innerHTML = `<h3>最近截图</h3>` + (S.history.length ? S.history.slice(0, 5).map((h, i) => `<div class="item" tabindex="0"><span class="thumb"></span><span class="meta"><b>${h.w} × ${h.h} · ${h.shapes.length} 个图形</b>${h.t.toTimeString().slice(0, 5)} · 已保存</span><span class="acts"><button title="复制" aria-label="复制">${svg('<rect x="8" y="8" width="12" height="12" rx="2"/>')}</button><button title="贴图" aria-label="贴图">${svg('<path d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6"/>')}</button><button title="打开" aria-label="打开">${svg('<path d="M14 4h6v6M20 4l-9 9M10 5H5v14h14v-5"/>')}</button></span></div>`).join('') : `<div class="empty">还没有截图。按 <span class="mono">Ctrl+Alt+A</span> 开始。</div>`);
+    stage.appendChild(m); m.querySelectorAll('.item').forEach((it, i) => it.querySelector('[title="贴图"]').onclick = () => { makePin({ ...S.history[i], x: 120, y: 120 }, S.history[i].shapes); m.remove(); }); };
+  $('tray-settings').onclick = () => { document.querySelectorAll('.tray-menu,.settings').forEach((m) => m.remove()); openSettings(); };
+  function openSettings(tab = 'capture') {
+    const m = document.createElement('div'); m.className = 'win settings'; m.style.cssText = 'position:absolute';
+    const sw = (on) => `<button class="sw" role="switch" aria-checked="${on}" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked')==='true'?'false':'true')"></button>`;
+    const seg = (opts, cur) => `<span class="seg">${opts.map(([v, l]) => `<button aria-pressed="${v === cur}" onclick="[...this.parentNode.children].forEach(b=>b.setAttribute('aria-pressed','false'));this.setAttribute('aria-pressed','true')">${l}</button>`).join('')}</span>`;
+    const panes = {
+      capture: `<h3>截图</h3><p class="lead">按下热键后发生的事。</p>
+        <div class="set"><div class="lab"><b>截图热键</b><span>全局热键，可改成任意组合</span></div><div class="row"><span class="k">Ctrl + Alt + A</span></div></div>
+        <div class="set"><div class="lab"><b>重复上次区域</b><span>不显示遮罩，直接截上次框选的位置</span></div><div class="row"><span class="k">Ctrl + Alt + R</span></div></div>
+        <div class="set"><div class="lab"><b>悬停时识别窗口</b><span>点一下就选中整个窗口</span></div><div class="row">${sw(true)}</div></div>
+        <div class="set"><div class="lab"><b>放大镜</b><span>显示坐标和颜色，拖动时也在</span></div><div class="row">${sw(true)}</div></div>
+        <div class="set"><div class="lab"><b>记住上次选区</b><span>下次按热键时先框在上次的位置，可调整</span></div><div class="row">${sw(true)}</div></div>`,
+      output: `<h3>输出</h3><p class="lead">文件写到哪、叫什么、什么格式。</p>
+        <div class="set"><div class="lab"><b>保存位置</b><span>留空则只进剪贴板，不写文件</span></div><div class="row"><input type="text" value="C:\\Users\\you\\Pictures\\Iris"><button class="k" style="cursor:pointer">浏览…</button></div></div>
+        <div class="set"><div class="lab"><b>文件名</b><span>支持 时间、日期、尺寸 变量</span></div><div class="row"><input type="text" value="Iris_{yyyy-MM-dd_HH-mm-ss}"></div></div>
+        <div class="set"><div class="lab"><b>格式</b><span>PNG 无损；JPG 更小</span></div><div class="row">${seg([['png', 'PNG'], ['jpg', 'JPG 92%']], 'png')}</div></div>
+        <div class="set"><div class="lab"><b>复制后</b><span>复制到剪贴板之后</span></div><div class="row">${seg([['ask', '询问是否保存'], ['both', '同时保存'], ['none', '只复制']], 'both')}</div></div>`,
+      pin: `<h3>贴图</h3><p class="lead">贴到屏幕上的图怎么表现。</p>
+        <div class="set"><div class="lab"><b>初始缩放</b><span>按原始像素还是适应屏幕</span></div><div class="row">${seg([['1', '100%'], ['fit', '适应']], '1')}</div></div>
+        <div class="set"><div class="lab"><b>阴影</b><span>让贴图从桌面上浮起来</span></div><div class="row">${sw(true)}</div></div>
+        <div class="set"><div class="lab"><b>默认鼠标穿透</b><span>透过贴图点击下面的窗口，Ctrl+滚轮仍可缩放</span></div><div class="row">${sw(false)}</div></div>
+        <div class="set"><div class="lab"><b>关闭时</b><span>贴图关闭后文件怎么处理</span></div><div class="row">${seg([['keep', '保留文件'], ['ask', '询问']], 'keep')}</div></div>`,
+      general: `<h3>通用</h3><p class="lead">启动、外观、语言。</p>
+        <div class="set"><div class="lab"><b>开机启动</b><span>常驻托盘，热键随时可用</span></div><div class="row">${sw(true)}</div></div>
+        <div class="set"><div class="lab"><b>主题</b><span>界面跟随系统，或固定一种</span></div><div class="row">${seg([['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']], 'auto')}</div></div>
+        <div class="set"><div class="lab"><b>语言</b><span>界面与提示的语言</span></div><div class="row">${seg([['zh', '简体中文'], ['en', 'English']], 'zh')}</div></div>
+        <div class="set"><div class="lab"><b>历史记录</b><span>保留最近截图的缩略图，便于再次复制或贴图</span></div><div class="row">${seg([['20', '20 条'], ['50', '50 条'], ['0', '关闭']], '20')}</div></div>`,
+    };
+    const tabs = [['capture', '截图'], ['output', '输出'], ['pin', '贴图'], ['general', '通用']];
+    m.innerHTML = `<div class="nav" role="tablist">${tabs.map(([t, l]) => `<button role="tab" aria-selected="${t === tab}" data-tab="${t}">${l}</button>`).join('')}</div><div class="col" style="flex:1"><div class="pane-x" role="tabpanel">${panes[tab]}</div><div class="foot"><button data-close>取消</button><button class="pri" data-close>保存</button></div></div>`;
+    stage.appendChild(m);
+    m.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { const cur = m.querySelector('.pane-x').innerHTML; openSettings(b.dataset.tab); });
+    m.querySelectorAll('[data-close]').forEach((b) => b.onclick = () => { m.remove(); if (b.classList.contains('pri')) toast('设置已保存'); });
+  }
+
+  // ---------- scenes for review ----------
+  function scene(name) {
+    document.querySelectorAll('.pin,.tray-menu,.settings,.ctx').forEach((n) => n.remove()); S.pins = []; closePop(); endOverlay(); S.history = S.history.slice(0, 3);
+    const select = (r) => { startOverlay(); S.mode = 'selected'; S.sel = r; S.undo = []; $('hint').style.display = 'none'; renderWinHl(); renderPanes(); renderSel(); dockToolbar(); buildToolbar(); };
+    const demo = (r) => { select(r); S.shapes = [
+      { type: 'rect', x: r.x + 24, y: r.y + 92, w: 300, h: 44, color: '#F0433A', stroke: 3 },
+      { type: 'arrow', x: r.x + 410, y: r.y + 170, x2: r.x + 328, y2: r.y + 120, w: -82, h: -50, color: '#F0433A', stroke: 3 },
+      { type: 'text', x: r.x + 330, y: r.y + 170, w: 120, h: 24, text: '这两条复测后再发', color: '#111111', size: 20 },
+      { type: 'highlighter', pts: [[r.x + 24, r.y + 186], [r.x + 120, r.y + 187], [r.x + 230, r.y + 186]], color: '#FFB020', stroke: 3 },
+      { type: 'number', x: r.x + 300, y: r.y + 60, n: 1, color: '#3B82F6' },
+    ]; renderShapes(); buildToolbar(); };
+    if (name === 'hover') { startOverlay(); const w = wins[0]; S.hoverWin = w; renderWinHl(); drawLoupe({ x: w.x + 200, y: w.y + 120 }); }
+    if (name === 'selected') select({ x: 100, y: 90, w: 520, h: 290 });
+    if (name === 'annotated') demo({ x: 100, y: 90, w: 520, h: 290 });
+    if (name === 'pins') { const r = { x: 700, y: 110, w: 420, h: 214 }; S.history.push({ ...r, t: new Date(), shapes: [] }); makePin(r, []); const r2 = { x: 520, y: 410, w: 300, h: 150 }; makePin(r2, []); toast('两张贴图 · 拖动移动 · 滚轮缩放 · 右键菜单'); }
+    if (name === 'settings') openSettings('capture');
+  }
+  document.querySelectorAll('[data-scene]').forEach((b) => b.onclick = () => scene(b.dataset.scene));
+  document.querySelectorAll('[data-theme]').forEach((b) => b.onclick = () => { document.documentElement.dataset.theme = b.dataset.theme; });
+  const q = new URLSearchParams((location.hash.slice(1) || location.search.slice(1))); if (q.get('theme')) document.documentElement.dataset.theme = q.get('theme');
+  if (q.get('state')) scene(q.get('state'));
+  window.addEventListener('resize', () => { renderPanes(); renderSel(); dockToolbar(); });
+  renderPanes(); renderShapes();
+})();
+</script>
+</body>
+</html>

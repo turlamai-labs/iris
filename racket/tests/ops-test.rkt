@@ -194,6 +194,53 @@
               "invalid-argument")
 (check-equal? (code-of (lambda () (run 'annotate (hasheq 'path plain)))) "invalid-argument")
 
+;; Every freehand and marker kind renders, and `measures` reads back the
+;; geometry without looking at the picture. Strokes and markers go to
+;; separate files so the pixel probes below do not land on a later shape.
+(define (annotate-to name shapes)
+  (run 'annotate (hasheq 'path plain 'shapes shapes 'out (path->string (tmp-path name)))))
+(define strokes
+  (annotate-to "strokes.png"
+               (list (hasheq 'type "line" 'x 1 'y 1 'x2 38 'y2 1 'stroke 2)
+                     (hasheq 'type "pencil" 'x 0 'y 0 'points '((5 10) (10 13) (15 10)))
+                     (hasheq 'type "highlighter" 'x 0 'y 0 'points '((4 24) (36 24)) 'color "#FFB020"))))
+(define markers
+  (annotate-to "markers.png"
+               (list (hasheq 'type "measure" 'x 0 'y 0 'x2 30 'y2 40 'stroke 1)
+                     (hasheq 'type "number" 'x 10 'y 25)
+                     (hasheq 'type "number" 'x 30 'y 25 'n 7))))
+(check-equal? (hash-ref strokes 'shapes) 3)
+(check-equal? (hash-ref markers 'shapes) 3)
+(check-equal? (hash-ref markers 'measures)
+              (list (hasheq 'x 0 'y 0 'x2 30 'y2 40 'dx 30 'dy 40 'length 50)))
+(check-equal? (hash-ref strokes 'measures) '())
+;; The default output name is <path>-annotated.png; `out` picks another.
+(check-true (string-suffix? (hash-ref markers 'path) "markers.png"))
+(define (bmp-at path x y)
+  (define bm (make-bitmap 1 1 #f))
+  (send bm load-file path 'png)
+  (define buf (make-bytes 4))
+  (send bm get-argb-pixels x y 1 1 buf)
+  (bytes->list buf))
+;; Line at (20, 1) and pencil at (10, 13) are red; the highlighter at
+;; (20, 24) is a blend of the backdrop and yellow, not pure yellow; the
+;; unlabelled marker at (10, 25) is a red disc.
+(check-equal? (bmp-at (hash-ref strokes 'path) 20 1) '(255 240 67 58))
+(check-equal? (bmp-at (hash-ref strokes 'path) 10 13) '(255 240 67 58))
+(define hl (bmp-at (hash-ref strokes 'path) 20 24))
+(check-false (equal? hl '(255 255 176 32)))
+(check-true (> (list-ref hl 1) (list-ref hl 2)))
+(check-equal? (bmp-at (hash-ref markers 'path) 19 25) '(255 240 67 58))
+
+;; Freehand and endpoint shapes are validated before anything is drawn.
+(for ([bad (list (hasheq 'type "pencil" 'x 0 'y 0 'points '((5 5)))
+                 (hasheq 'type "pencil" 'x 0 'y 0 'points '((5 5) "x"))
+                 (hasheq 'type "highlighter" 'x 0 'y 0)
+                 (hasheq 'type "measure" 'x 0 'y 0 'x2 10)
+                 (hasheq 'type "number" 'x 0 'y 0 'n 0))])
+  (check-equal? (code-of (lambda () (run 'annotate (hasheq 'path plain 'shapes (list bad)))))
+                "invalid-argument"))
+
 ;; ---- color: one pixel of the fake desktop ---------------------------------------
 
 (set! captured '())

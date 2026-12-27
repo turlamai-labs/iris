@@ -227,7 +227,7 @@
 
 (define (op-capture)
   (op 'capture
-      "Capture a window (by id or title), a monitor (by id or index), a region {x,y,width,height} in physical pixels, or the whole desktop, to a PNG. Returns the path and exact geometry. Optional `shapes` (rect, ellipse, arrow, text, mosaic; coordinates relative to the image) are drawn onto the result."
+      "Capture a window (by id or title), a monitor (by id or index), a region {x,y,width,height} in physical pixels, or the whole desktop, to a PNG. Returns the path and exact geometry. Optional `shapes` (rect, ellipse, arrow, line, pencil, highlighter, mosaic, text, number, measure; coordinates relative to the image) are drawn onto the result; `measures` returns the geometry of every measure shape."
       (object-schema
        (hasheq 'window (int "Window id from the windows operation")
                'title (str "Unique case-insensitive substring of a window title")
@@ -264,6 +264,7 @@
                 'method (symbol->string method)
                 'source source
                 'shapes (shape-count shapes)
+                'measures (measure-results shapes)
                 'elapsedMs (inexact->exact (round elapsed))))))
 
 ;; The shape list shared by `capture` and `annotate`. Every shape has a
@@ -275,16 +276,22 @@
           'items
           (hasheq 'type "object"
                   'properties
-                  (hasheq 'type (hasheq 'type "string" 'enum '("rect" "ellipse" "arrow" "text" "mosaic"))
-                          'x (int "Left edge, or the arrow's tail / the text's top-left corner")
-                          'y (int "Top edge, or the arrow's tail / the text's top-left corner")
+                  (hasheq 'type (hasheq 'type "string"
+                                        'enum (map symbol->string
+                                                  '(rect ellipse arrow line pencil highlighter mosaic text number measure)))
+                          'x (int "Left edge, or the start point of arrow, line, measure, or the top-left of text, or the centre of number")
+                          'y (int "Top edge, or the start point of arrow, line, measure, or the top-left of text, or the centre of number")
                           'width (int "Width (rect, ellipse, mosaic)")
                           'height (int "Height (rect, ellipse, mosaic)")
-                          'x2 (int "Arrow head x")
-                          'y2 (int "Arrow head y")
+                          'x2 (int "End x (arrow, line, measure)")
+                          'y2 (int "End y (arrow, line, measure)")
+                          'points (hasheq 'type "array"
+                                          'description "Freehand path as [x, y] pairs, at least two (pencil, highlighter)"
+                                          'items (hasheq 'type "array" 'items (int "") 'minItems 2 'maxItems 2))
                           'text (str "Text to draw (text)")
+                          'n (int "Marker label; omitted means number the markers in order (number)")
                           'color (str "\"#RRGGBB\", default #F0433A")
-                          'stroke (int "Line width in pixels, default 3")
+                          'stroke (int "Line width in pixels, default 3 (highlighter 16)")
                           'size (int "Text size in pixels, default 20")
                           'block (int "Mosaic cell size in pixels, default 8"))
                   'required '("type" "x" "y")
@@ -292,7 +299,7 @@
 
 (define (op-annotate)
   (op 'annotate
-      "Draw shapes (rect, ellipse, arrow, text, mosaic) onto an existing PNG and write the result. Coordinates are physical pixels with the image's top-left corner as origin."
+      "Draw shapes (rect, ellipse, arrow, line, pencil, highlighter, mosaic, text, number, measure) onto an existing PNG and write the result. Coordinates are physical pixels with the image's top-left corner as origin. `measures` returns the geometry of every measure shape."
       (object-schema
        (hasheq 'path (str "PNG file to annotate")
                'shapes (shapes-schema)
@@ -318,6 +325,7 @@
                 'width (image-width img)
                 'height (image-height img)
                 'shapes (shape-count shapes)
+                'measures (measure-results shapes)
                 'elapsedMs (inexact->exact (round (- (current-inexact-milliseconds) started)))))))
 
 (define (op-color)
