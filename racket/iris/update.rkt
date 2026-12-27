@@ -36,7 +36,9 @@
          app-display-name
          update-key-id
          update-public-key-b64
+         artifact-url-on
          default-update-base-url
+         github-update-base-url
          current-update-base-url
          maximum-download-bytes
          platform-symbol
@@ -72,11 +74,38 @@
 (define update-public-key-b64
   "MCowBQYDK2VwAyEAmc1JEFXOirOJIL55a2pRWaGp91U7Y4dBi/IPx/SssRA=")
 
-;; The moving "latest" release asset. Tests point the base elsewhere so no
-;; test touches the network.
+;; The moving "latest" release asset. dl.jrtx.site is the Cloudflare worker
+;; in front of the GitHub release: the same signed manifest and artifacts,
+;; reachable from mainland China. The edge is tried first and GitHub is the
+;; fallback; trust does not change, because the manifest signature and the
+;; artifact SHA-256 are verified whichever host delivered the bytes. Tests
+;; point the base elsewhere so no test touches the network.
+(define github-release-base "https://github.com/turlamai-labs/iris/releases")
+(define edge-release-base "https://dl.jrtx.site/turlamai-labs/iris/releases")
 (define default-update-base-url
-  "https://github.com/turlamai-labs/iris/releases/latest/download")
+  (string-append edge-release-base "/latest/download"))
+(define github-update-base-url
+  (string-append github-release-base "/latest/download"))
 (define current-update-base-url (make-parameter #f))
+
+;; The artifact URL named by the signed manifest, served by BASE (the edge or
+;; the GitHub release base) when it is a release asset of this repository.
+;; Any other URL is kept as it is, so the feed is never rewritten for a host
+;; it does not name.
+(define (artifact-url-on base url)
+  (define prefix (string-append github-release-base "/download/"))
+  (if (and base (string? url) (string-prefix? url prefix))
+      (string-append base "/download/" (substring url (string-length prefix)))
+      url))
+
+;; The same candidate with its artifact fetched from the host that served
+;; the manifest. Size and SHA-256 still come from the signed manifest.
+(define (candidate-on-base candidate base)
+  (define artifact (update-candidate-artifact candidate))
+  (update-candidate
+   (update-candidate-manifest candidate)
+   (struct-copy update-artifact artifact
+                [url (artifact-url-on base (update-artifact-url artifact))])))
 
 ;; $IRIS_UPDATE_MANIFEST overrides the whole feed URL (test seam; must be
 ;; https because fetch-update-manifest refuses anything else).
@@ -221,10 +250,25 @@
              (list 'failed (exn-message e)))])
        (reset-update-state!)
        (state-set! 'phase "checking")
-       (define manifest
-         (fetch-update-manifest (manifest-url)
-                                (embedded-public-key)
-                                #:key-id update-key-id))
+       ;; One attempt with a test seam or override set; otherwise the edge
+       ;; first and GitHub when the edge cannot be reached or answers
+       ;; something that does not verify.
+       (define (fetch url)
+         (fetch-update-manifest url (embedded-public-key) #:key-id update-key-id))
+       (define-values (manifest served-by)
+         (cond
+           [(or (let ([override (getenv "IRIS_UPDATE_MANIFEST")])
+                  (and override (non-empty-string? override)))
+                (current-update-base-url))
+            (values (fetch (manifest-url)) #f)]
+           [else
+            (with-handlers
+                ([exn:fail?
+                  (lambda (_)
+                    (values (fetch (string-append github-update-base-url
+                                                  "/update-manifest.json"))
+                            github-release-base))])
+              (values (fetch (manifest-url)) edge-release-base))]))
        (define candidate
          (select-update (updater-config app-identifier
                                         current-version
@@ -241,7 +285,9 @@
                         manifest))
        (cond
          [candidate
-          (set-box! candidate-box candidate)
+          (set-box! candidate-box (if served-by
+                                    (candidate-on-base candidate served-by)
+                                    candidate))
           (define latest
             (update-manifest-version (update-candidate-manifest candidate)))
           (state-set! 'phase "idle")
