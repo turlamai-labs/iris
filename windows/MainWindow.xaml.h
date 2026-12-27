@@ -8,6 +8,7 @@
 #include "overlay_window.h"
 #include "pin_window.h"
 #include "tray_icon.h"
+#include "app_settings.h"
 
 #include <filesystem>
 #include <memory>
@@ -20,6 +21,16 @@ struct MainWindow : MainWindowT<MainWindow> {
 
   // Stable HWND access for the global hotkey and the clipboard owner.
   [[nodiscard]] HWND WindowHandle() { return rivet::system::NativeWindowHandle(*this); }
+
+  // Shows the window: the first time activates it, later times just reveals
+  // it (the window is kept alive in the tray between shows).
+  void ShowMainWindow();
+  // Startup policy: stay in the tray when the user asked for it and the tray
+  // accepted the icon, otherwise show the window.
+  void ShowOnLaunch();
+  // Rebuilds the history grid from the capture folder (also run when the
+  // window is revealed, so a capture made while hidden shows up).
+  void RefreshHistory();
 
   // Shows the selection overlay; also the WM_HOTKEY entry point.
   void StartCapture();
@@ -55,6 +66,14 @@ struct MainWindow : MainWindowT<MainWindow> {
                      Microsoft::UI::Xaml::RoutedEventArgs const& args);
   void Folder_Click(winrt::Windows::Foundation::IInspectable const& sender,
                     Microsoft::UI::Xaml::RoutedEventArgs const& args);
+  void AutoStart_Toggled(winrt::Windows::Foundation::IInspectable const& sender,
+                         Microsoft::UI::Xaml::RoutedEventArgs const& args);
+  void LaunchHidden_Toggled(winrt::Windows::Foundation::IInspectable const& sender,
+                            Microsoft::UI::Xaml::RoutedEventArgs const& args);
+  void Theme_Changed(winrt::Windows::Foundation::IInspectable const& sender,
+                     Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const& args);
+  void Scrim_Changed(winrt::Windows::Foundation::IInspectable const& sender,
+                     Microsoft::UI::Xaml::Controls::Primitives::RangeBaseValueChangedEventArgs const& args);
 
  private:
   winrt::fire_and_forget InitializeBackendAsync();
@@ -79,11 +98,22 @@ struct MainWindow : MainWindowT<MainWindow> {
   void SetReadyUi();
   void SetErrorUi(std::string const& message);
   void SetStatus(std::wstring const& message);
+  // Applies the stored preferences to the window, the overlay and the Run key.
+  void ApplySettings();
+  // One thumbnail card in the history grid, with its context menu.
+  winrt::Microsoft::UI::Xaml::Controls::ListViewItem MakeHistoryItem(std::filesystem::path const& png);
+  void CopyHistoryFile(std::filesystem::path const& png);
+  void OpenHistoryFile(std::filesystem::path const& png);
+  void DeleteHistoryFile(std::filesystem::path const& png);
+  void SetAutoStart(bool enabled);
 
   std::shared_ptr<rivet::windows::Backend> backend_;
   std::unique_ptr<iris::OverlayWindow> overlay_;
   std::vector<std::shared_ptr<iris::PinWindow>> pins_;
+  iris::AppSettings settings_;
   bool closed_{false};
+  bool activated_{false};  // the window has been activated at least once
+  bool applying_settings_{false};  // ignore control events while loading
   bool hotkey_registered_{false};
   bool subclass_installed_{false};
   bool capturing_{false};              // snapshot taken or overlay up, until it closes

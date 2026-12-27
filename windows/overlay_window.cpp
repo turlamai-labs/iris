@@ -419,7 +419,7 @@ void OverlayWindow::EnsureBuilt() {
 
   for (int i = 0; i < 4; ++i) {
     auto pane = Shapes::Rectangle{};
-    pane.Fill(solid(110, 0, 0, 0));
+    pane.Fill(solid(static_cast<uint8_t>(scrim_alpha_), 0, 0, 0));
     pane.IsHitTestVisible(false);
     canvas_.Children().Append(pane);  // 1..4
     panes_.push_back(pane);

@@ -7,6 +7,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ### Added
 
+- A real main window instead of the status page: a History tab with
+  thumbnails of the latest captures (right-click to copy, pin, open or
+  delete; double-click opens) and a Settings tab (hotkeys, start with
+  Windows, start hidden in the tray, light/dark/system theme, scrim
+  darkness). Preferences persist in `%LOCALAPPDATA%\Iris\settings.json`.
+  Iris now starts in the tray like Snipaste; launching it again opens the
+  window, and `--capture` / `--pin` never raise it. The scrim is lighter by
+  default (alpha 80) and adjustable.
 - Tray icon and repeat hotkey: Iris lives in the notification area with a
   menu (capture, repeat last region, show window, open folder, quit); the
   close button hides the main window to the tray and says so once, and

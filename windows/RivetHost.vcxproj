@@ -94,6 +94,7 @@
     <ClInclude Include="overlay_window.h" />
     <ClInclude Include="pin_window.h" />
     <ClInclude Include="tray_icon.h" />
+    <ClInclude Include="app_settings.h" />
     <ClInclude Include="clipboard.hpp" />
     <ClInclude Include="$(RIVET_ROOT)\platform\windows\runtime\backend.hpp" />
     <ClInclude Include="$(RIVET_ROOT)\platform\windows\runtime\win32_pipe_transport.hpp" />
@@ -112,6 +113,7 @@
     <ClCompile Include="overlay_window.cpp" />
     <ClCompile Include="pin_window.cpp" />
     <ClCompile Include="tray_icon.cpp" />
+    <ClCompile Include="app_settings.cpp" />
     <ClCompile Include="$(GeneratedFilesDir)module.g.cpp" />
   </ItemGroup>
   <ItemGroup>

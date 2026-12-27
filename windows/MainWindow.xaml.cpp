@@ -16,8 +16,14 @@
 #include <shellapi.h>
 #include <winrt/Microsoft.UI.Xaml.h>
 #include <winrt/Microsoft.UI.Xaml.Controls.h>
+#include <winrt/Microsoft.UI.Xaml.Controls.Primitives.h>
+#include <winrt/Microsoft.UI.Xaml.Input.h>
 #include <winrt/Microsoft.UI.Xaml.Media.h>
+#include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
+#include <winrt/Microsoft.UI.Xaml.Shapes.h>
 #include <winrt/Microsoft.UI.Windowing.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Graphics.h>
 #include <winrt/Windows.Storage.Pickers.h>
 #include <winrt/Windows.Storage.h>
 
@@ -130,6 +136,14 @@ MainWindow::MainWindow() {
   InitializeComponent();
   Title(L"Iris");
   (void)rivet::system::ApplyAppIcon(*this);
+  settings_ = iris::AppSettings::Load();
+
+  // Captures made while the window was hidden show up when it is revealed.
+  Activated([this](auto const&, auto const& args) {
+    if (args.WindowActivationState() != Microsoft::UI::Xaml::WindowActivationState::Deactivated) {
+      RefreshHistory();
+    }
+  });
 
   Closed([this](auto const&, auto const&) {
     closed_ = true;
@@ -171,7 +185,7 @@ MainWindow::MainWindow() {
     // A missing interop handle is reported through the status bar below.
   }
   if (!hotkey_registered_) {
-    HintText().Text(L"截图热键 Ctrl + Alt + A 被其他程序占用，请用下方「立即截图」按钮。");
+    SetErrorUi(winrt::to_string(L"截图热键 Ctrl + Alt + A 被其他程序占用，请用「截图」按钮。"));
   }
   InstallTray();
 
@@ -179,7 +193,229 @@ MainWindow::MainWindow() {
       [this](iris::OverlayWindow::Decision decision) { OnCaptureDecision(decision); },
       [this](POINT physical) { OnColorPick(physical); },
       [this] { OnCaptureDismissed(); });
+  ApplySettings();
   InitializeBackendAsync();
+}
+
+void MainWindow::ShowMainWindow() {
+  if (closed_) return;
+  if (!activated_) {
+    activated_ = true;
+    Activate();
+    // A comfortable default size in DIPs, scaled for the monitor the window
+    // opened on; the user can resize freely.
+    auto const scale = ::GetDpiForWindow(WindowHandle()) / 96.0;
+    AppWindow().Resize(winrt::Windows::Graphics::SizeInt32{
+        static_cast<int>(880 * scale), static_cast<int>(620 * scale)});
+  } else {
+    AppWindow().Show();
+  }
+  (void)::SetForegroundWindow(WindowHandle());
+}
+
+void MainWindow::ShowOnLaunch() {
+  if (settings_.launch_hidden && tray_.visible()) return;
+  ShowMainWindow();
+}
+
+void MainWindow::ApplySettings() {
+  applying_settings_ = true;
+  if (overlay_) overlay_->SetScrimAlpha(settings_.scrim_alpha);
+  // The title bar follows the application theme, the content follows the
+  // root grid; both are set so the whole window switches together.
+  auto const element_theme = settings_.theme == "light" ? Microsoft::UI::Xaml::ElementTheme::Light
+                          : settings_.theme == "dark" ? Microsoft::UI::Xaml::ElementTheme::Dark
+                                                      : Microsoft::UI::Xaml::ElementTheme::Default;
+  // The title bar follows the application theme, which only the App
+  // constructor may set (App applies the stored choice there); the content
+  // follows the root grid.
+  RootGrid().RequestedTheme(element_theme);
+  ScrimSlider().Value(settings_.scrim_alpha);
+  ScrimValue().Text(winrt::hstring(std::to_wstring(settings_.scrim_alpha)));
+  LaunchHiddenToggle().IsOn(settings_.launch_hidden);
+  AutoStartToggle().IsOn(settings_.auto_start);
+  int const theme_index = settings_.theme == "light" ? 1 : settings_.theme == "dark" ? 2 : 0;
+  ThemeRadio().SelectedIndex(theme_index);
+  applying_settings_ = false;
+}
+
+// The HKCU Run entry: the exe path quoted, so spaces in the path survive.
+void MainWindow::SetAutoStart(bool enabled) {
+  wchar_t const* const key = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+  HKEY run = nullptr;
+  if (::RegOpenKeyExW(HKEY_CURRENT_USER, key, 0, KEY_SET_VALUE, &run) != ERROR_SUCCESS) return;
+  if (enabled) {
+    auto const quoted = L"\"" + executable_path().wstring() + L"\"";
+    ::RegSetValueExW(run, L"Iris", 0, REG_SZ,
+                     reinterpret_cast<BYTE const*>(quoted.c_str()),
+                     static_cast<DWORD>((quoted.size() + 1) * sizeof(wchar_t)));
+  } else {
+    ::RegDeleteValueW(run, L"Iris");
+  }
+  ::RegCloseKey(run);
+}
+
+void MainWindow::AutoStart_Toggled(winrt::Windows::Foundation::IInspectable const&,
+                                   Microsoft::UI::Xaml::RoutedEventArgs const&) {
+  if (applying_settings_) return;
+  settings_.auto_start = AutoStartToggle().IsOn();
+  SetAutoStart(settings_.auto_start);
+  settings_.Save();
+}
+
+void MainWindow::LaunchHidden_Toggled(winrt::Windows::Foundation::IInspectable const&,
+                                      Microsoft::UI::Xaml::RoutedEventArgs const&) {
+  if (applying_settings_) return;
+  settings_.launch_hidden = LaunchHiddenToggle().IsOn();
+  settings_.Save();
+}
+
+void MainWindow::Theme_Changed(winrt::Windows::Foundation::IInspectable const&,
+                               Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&) {
+  if (applying_settings_ || !RootGrid()) return;
+  switch (ThemeRadio().SelectedIndex()) {
+    case 1: settings_.theme = "light"; break;
+    case 2: settings_.theme = "dark"; break;
+    default: settings_.theme = "system"; break;
+  }
+  ApplySettings();
+  settings_.Save();
+}
+
+void MainWindow::Scrim_Changed(winrt::Windows::Foundation::IInspectable const&,
+                               Microsoft::UI::Xaml::Controls::Primitives::RangeBaseValueChangedEventArgs const&) {
+  // The event can fire while the XAML is still being connected (the value
+  // label is created after the slider) and for the value ApplySettings just
+  // restored; neither is a user edit.
+  if (applying_settings_ || !ScrimValue()) return;
+  auto const alpha = static_cast<int>(ScrimSlider().Value());
+  if (alpha == settings_.scrim_alpha) return;
+  settings_.scrim_alpha = alpha;
+  if (overlay_) overlay_->SetScrimAlpha(settings_.scrim_alpha);
+  ScrimValue().Text(winrt::hstring(std::to_wstring(settings_.scrim_alpha)));
+  settings_.Save();
+}
+
+// The newest captures first; the folder also holds the desktop snapshot,
+// which is not a user capture and is skipped.
+void MainWindow::RefreshHistory() {
+  if (closed_) return;
+  std::vector<std::filesystem::path> files;
+  std::error_code ec;
+  for (auto const& entry : std::filesystem::directory_iterator(CaptureFolder(), ec)) {
+    auto const name = entry.path().filename().wstring();
+    if (entry.is_regular_file(ec) && name.rfind(L"capture-", 0) == 0 &&
+        name.size() >= 4 && name.compare(name.size() - 4, 4, L".png") == 0) {
+      files.push_back(entry.path());
+    }
+  }
+  std::sort(files.begin(), files.end(), [](auto const& a, auto const& b) { return a > b; });
+  constexpr std::size_t kMaxItems = 60;
+  if (files.size() > kMaxItems) files.resize(kMaxItems);
+
+  HistoryList().Items().Clear();
+  for (auto const& file : files) HistoryList().Items().Append(MakeHistoryItem(file));
+  HistoryEmpty().Visibility(files.empty() ? Microsoft::UI::Xaml::Visibility::Visible
+                                          : Microsoft::UI::Xaml::Visibility::Collapsed);
+  HistorySummary().Text(files.empty()
+                            ? L""
+                            : L"最近 " + std::to_wstring(files.size()) +
+                                  L" 张 · 右键可复制、贴到屏幕或删除 · 双击用默认程序打开");
+}
+
+winrt::Microsoft::UI::Xaml::Controls::ListViewItem MainWindow::MakeHistoryItem(
+    std::filesystem::path const& png) {
+  using namespace winrt::Microsoft::UI::Xaml;
+  using namespace winrt::Microsoft::UI::Xaml::Controls;
+  using namespace winrt::Microsoft::UI::Xaml::Media;
+
+  auto const weak = get_weak();
+  ListViewItem item;
+  item.Tag(winrt::box_value(png.wstring()));
+  // The file name carries the time: capture-2026-12-27_20-52-14-173.png
+  auto const name = png.stem().wstring();
+  std::wstring caption = name;
+  if (name.size() > 8 + 1 + 10 + 1 + 8) {
+    caption = name.substr(8, 10) + L" " + name.substr(19, 8);  // 2026-12-27 20-52-14
+  }
+
+  auto card = Grid();
+  card.RowDefinitions().Append(RowDefinition());
+  card.RowDefinitions().Append(RowDefinition());
+  card.RowDefinitions().GetAt(0).Height(GridLength{1, GridUnitType::Star});
+  card.RowDefinitions().GetAt(1).Height(GridLength{1, GridUnitType::Auto});
+
+  auto thumb = Image();
+  thumb.Stretch(Stretch::Uniform);
+  thumb.MaxHeight(96);
+  thumb.MinHeight(48);
+  // Decoding at thumbnail width keeps a long history cheap on memory.
+  auto bitmap = Imaging::BitmapImage();
+  bitmap.DecodePixelWidth(220);
+  bitmap.UriSource(winrt::Windows::Foundation::Uri(
+      winrt::hstring(L"file:///" + png.wstring())));
+  thumb.Source(bitmap);
+  auto frame = Border();
+  frame.Child(thumb);
+  frame.CornerRadius(CornerRadius{4});
+  frame.Background(SolidColorBrush(Microsoft::UI::ColorHelper::FromArgb(255, 236, 236, 240)));
+  frame.BorderBrush(SolidColorBrush(Microsoft::UI::ColorHelper::FromArgb(255, 210, 210, 216)));
+  frame.BorderThickness(Thickness{1});
+  frame.Padding(Thickness{4});
+  frame.Height(96);
+  Grid::SetRow(frame, 0);
+  card.Children().Append(frame);
+
+  auto text = TextBlock();
+  text.Text(winrt::hstring(caption));
+  text.FontSize(12);
+  text.Opacity(0.7);
+  text.Margin(Thickness{2, 4, 2, 0});
+  text.TextAlignment(TextAlignment::Center);
+  Grid::SetRow(text, 1);
+  card.Children().Append(text);
+  item.Content(card);
+
+  // Context menu: the things a person does with a capture.
+  auto flyout = MenuFlyout();
+  auto add = [&](std::wstring const& label, auto run) {
+    MenuFlyoutItem command;
+    command.Text(winrt::hstring(label));
+    command.Click([weak, run = std::move(run)](auto const&, auto const&) {
+      if (auto window = weak.get(); window && !window->closed_) run();
+    });
+    flyout.Items().Append(command);
+  };
+  add(L"复制", [weak, png] { if (auto w = weak.get()) w->CopyHistoryFile(png); });
+  add(L"贴到屏幕", [weak, png] {
+    if (auto w = weak.get()) w->PinImage(png, POINT{}, false);
+  });
+  add(L"打开", [weak, png] { if (auto w = weak.get()) w->OpenHistoryFile(png); });
+  flyout.Items().Append(MenuFlyoutSeparator());
+  add(L"删除", [weak, png] { if (auto w = weak.get()) w->DeleteHistoryFile(png); });
+  item.ContextFlyout(flyout);
+  card.DoubleTapped([weak, png](auto const&, auto const&) {
+    if (auto w = weak.get(); w && !w->closed_) w->OpenHistoryFile(png);
+  });
+  return item;
+}
+
+void MainWindow::CopyHistoryFile(std::filesystem::path const& png) {
+  if (iris::CopyPngToClipboard(WindowHandle(), png)) {
+    iris::OverlayWindow::Toast(L"已复制到剪贴板", RECT{});
+  } else {
+    SetErrorUi("copying to the clipboard failed");
+  }
+}
+
+void MainWindow::OpenHistoryFile(std::filesystem::path const& png) {
+  ::ShellExecuteW(WindowHandle(), L"open", png.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+
+void MainWindow::DeleteHistoryFile(std::filesystem::path const& png) {
+  std::error_code ec;
+  std::filesystem::remove(png, ec);
+  RefreshHistory();
 }
 
 void MainWindow::StopBackendOrderly() {
@@ -293,7 +529,7 @@ std::filesystem::path MainWindow::SnapshotPath() const {
 // hidden before the capture started.
 void MainWindow::RestoreMainWindow() {
   if (closed_ || base_hidden_for_capture_) return;
-  AppWindow().Show();
+  ShowMainWindow();
 }
 
 void MainWindow::OnCaptureDismissed() {
@@ -302,13 +538,19 @@ void MainWindow::OnCaptureDismissed() {
 }
 
 void MainWindow::ReceiveActivationArguments(std::vector<std::wstring> arguments) {
+  bool handled = false;
   for (std::size_t i = 0; i < arguments.size(); ++i) {
     if (arguments[i] == L"--capture") {
+      handled = true;
       StartCapture();
     } else if (arguments[i] == L"--pin" && i + 1 < arguments.size()) {
+      handled = true;
       PinImage(std::filesystem::path(arguments[++i]), POINT{}, false);
     }
   }
+  // A plain second launch means "open Iris" (like clicking the shortcut
+  // again); a command-line capture must not raise the window.
+  if (!handled) ShowMainWindow();
 }
 
 void MainWindow::Capture_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&) {
@@ -443,7 +685,7 @@ void MainWindow::ShowCaptureResult(rivet_app::CaptureResult const& result, iris:
   }
 
   auto const path = std::filesystem::path(winrt::to_hstring(result.path).c_str());
-  LastPathText().Text(winrt::to_hstring(result.path));
+  if (AppWindow().IsVisible()) RefreshHistory();
   auto const size = std::to_wstring(result.width) + L" × " + std::to_wstring(result.height);
 
   if (action == iris::Action::Pin) {
@@ -591,10 +833,7 @@ HICON LoadProductIcon(std::filesystem::path const& exe) {
 
 void MainWindow::InstallTray() {
   HICON icon = LoadProductIcon(executable_path());
-  tray_.on_activate = [this] {
-    AppWindow().Show();
-    (void)::SetForegroundWindow(WindowHandle());
-  };
+  tray_.on_activate = [this] { ShowMainWindow(); };
   tray_.on_menu = [this](POINT screen) { ShowTrayMenu(screen); };
   if (!tray_.Show(L"Iris — Ctrl+Alt+A 截图 · Ctrl+Alt+Z 重复上次区域", icon)) {
     // No tray (shell refused): closing the window then really closes it.
@@ -729,10 +968,7 @@ void MainWindow::RunTrayCommand(int id) {
   switch (id) {
     case kTrayCapture: StartCapture(); break;
     case kTrayRepeat: RepeatLastCapture(); break;
-    case kTrayShow:
-      AppWindow().Show();
-      (void)::SetForegroundWindow(WindowHandle());
-      break;
+    case kTrayShow: ShowMainWindow(); break;
     case kTrayFolder: {
       auto const folder = CaptureFolder();
       std::error_code ec;
@@ -759,11 +995,13 @@ void MainWindow::SetReadyUi() {
 }
 
 void MainWindow::SetStatus(std::wstring const& message) {
+  StatusBar().IsOpen(true);
   StatusBar().Severity(Microsoft::UI::Xaml::Controls::InfoBarSeverity::Informational);
   StatusBar().Message(winrt::hstring(message));
 }
 
 void MainWindow::SetErrorUi(std::string const& message) {
+  StatusBar().IsOpen(true);
   StatusBar().Severity(Microsoft::UI::Xaml::Controls::InfoBarSeverity::Error);
   StatusBar().Message(winrt::to_hstring(message));
 }
