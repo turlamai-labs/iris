@@ -6,8 +6,15 @@
 #include "clipboard.hpp"
 
 #include <algorithm>
+#include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <stdexcept>
+#include <vector>
+
+#include <shobjidl_core.h>
+#include <winrt/Windows.Storage.Pickers.h>
+#include <winrt/Windows.Storage.h>
 
 namespace winrt::IrisHost::implementation {
 
@@ -141,7 +148,8 @@ MainWindow::MainWindow() {
 
   overlay_ = std::make_unique<iris::OverlayWindow>(
       [this](iris::OverlayWindow::Decision decision) { OnCaptureDecision(decision); },
-      [this](POINT physical) { OnColorPick(physical); });
+      [this](POINT physical) { OnColorPick(physical); },
+      [this] { OnCaptureDismissed(); });
   InitializeBackendAsync();
 }
 
@@ -187,12 +195,81 @@ winrt::fire_and_forget MainWindow::InitializeBackendAsync() {
 }
 
 void MainWindow::StartCapture() {
-  if (closed_ || !overlay_) return;
-  if (auto backend = std::atomic_load(&backend_); !backend || !backend->running()) {
+  if (closed_ || capturing_ || !overlay_) return;
+  auto backend = std::atomic_load(&backend_);
+  if (!backend || !backend->running()) {
     SetErrorUi("Racket backend is not running");
     return;
   }
-  overlay_->Show();
+  // The overlay shows a frozen copy of the desktop, so the main window has
+  // to be out of the picture before the engine takes it.
+  capturing_ = true;
+  base_hidden_for_capture_ = !AppWindow().IsVisible();
+  AppWindow().Hide();
+  auto const dispatcher = DispatcherQueue();
+  auto const weak = get_weak();
+  auto const snapshot_path = SnapshotPath();
+  auto const snapshot_u8 = utf8(snapshot_path);
+  {
+    auto const line = "request " + std::to_string(::GetSystemMetrics(SM_CXVIRTUALSCREEN)) + "x" +
+                      std::to_string(::GetSystemMetrics(SM_CYVIRTUALSCREEN)) + " at " +
+                      std::to_string(::GetSystemMetrics(SM_XVIRTUALSCREEN)) + "," +
+                      std::to_string(::GetSystemMetrics(SM_YVIRTUALSCREEN));
+    iris::Trace(line.c_str());
+  }
+  try {
+    rivet_app::API api(*backend);
+    (void)api.capture_region_async(
+        ::GetSystemMetrics(SM_XVIRTUALSCREEN), ::GetSystemMetrics(SM_YVIRTUALSCREEN),
+        ::GetSystemMetrics(SM_CXVIRTUALSCREEN), ::GetSystemMetrics(SM_CYVIRTUALSCREEN), snapshot_u8, "",
+        [dispatcher, weak, snapshot_path](rivet_app::Result<rivet_app::CaptureResult> result) {
+          auto const shown = [weak, snapshot_path](bool ok, std::string error) {
+            auto window = weak.get();
+            if (!window || window->closed_) return;
+            window->capturing_ = false;
+            if (!ok) {
+              window->RestoreMainWindow();
+              window->SetErrorUi("desktop snapshot failed: " + error);
+              return;
+            }
+            window->overlay_->SetSnapshot(snapshot_path.wstring());
+            window->overlay_->Show();
+          };
+          try {
+            auto const value = result.get();
+            auto const line = "snapshot " + std::to_string(value.width) + "x" + std::to_string(value.height) + " at " +
+                              std::to_string(value.x) + "," + std::to_string(value.y) + " ok=" + (value.ok ? "1" : "0") +
+                              " " + value.error;
+            iris::Trace(line.c_str());
+            (void)dispatcher.TryEnqueue([shown, value = std::move(value)] {
+              shown(value.ok, value.ok ? std::string{} : value.error);
+            });
+          } catch (std::exception const& e) {
+            auto message = std::string(e.what());
+            (void)dispatcher.TryEnqueue([shown, message = std::move(message)] { shown(false, message); });
+          }
+        });
+  } catch (std::exception const& e) {
+    capturing_ = false;
+    RestoreMainWindow();
+    SetErrorUi(e.what());
+  }
+}
+
+std::filesystem::path MainWindow::SnapshotPath() const {
+  return CaptureFolder() / L"desktop.png";
+}
+
+// The overlay is gone: the main window comes back unless the user had it
+// hidden before the capture started.
+void MainWindow::RestoreMainWindow() {
+  if (closed_ || base_hidden_for_capture_) return;
+  AppWindow().Show();
+}
+
+void MainWindow::OnCaptureDismissed() {
+  capturing_ = false;
+  RestoreMainWindow();
 }
 
 void MainWindow::ReceiveActivationArguments(std::vector<std::wstring> arguments) {
@@ -200,7 +277,7 @@ void MainWindow::ReceiveActivationArguments(std::vector<std::wstring> arguments)
     if (arguments[i] == L"--capture") {
       StartCapture();
     } else if (arguments[i] == L"--pin" && i + 1 < arguments.size()) {
-      PinImage(std::filesystem::path(arguments[++i]));
+      PinImage(std::filesystem::path(arguments[++i]), POINT{}, false);
     }
   }
 }
@@ -217,20 +294,28 @@ void MainWindow::Folder_Click(winrt::Windows::Foundation::IInspectable const&, M
 }
 
 void MainWindow::OnCaptureDecision(iris::OverlayWindow::Decision decision) {
+  capturing_ = false;
   auto const& r = decision.physical;
-  auto backend = std::atomic_load(&backend_);
-  if (closed_ || !backend || !backend->running()) {
-    SetErrorUi("Racket backend is not running");
-    return;
-  }
-
   auto const dispatcher = DispatcherQueue();
   auto const weak = get_weak();
   auto const action = decision.action;
+  pin_origin_ = POINT{r.left, r.top};
   // The shapes are drawn by the engine before the PNG is written, in the
   // same coordinates the host used for the live preview.
   auto const shapes = iris::ShapesToJson(decision.shapes);
-  try {
+  // The overlay has just hidden itself; give the compositor one beat so the
+  // dimming is gone before the engine copies the screen.
+  auto const timer = dispatcher.CreateTimer();
+  timer.Interval(std::chrono::milliseconds(120));
+  timer.Tick([this, r, shapes, action, dispatcher, weak, timer](auto const&, auto const&) mutable {
+    timer.Stop();
+    auto backend = std::atomic_load(&backend_);
+    if (closed_ || !backend || !backend->running()) {
+      RestoreMainWindow();
+      SetErrorUi("Racket backend is not running");
+      return;
+    }
+    try {
     rivet_app::API api(*backend);
     (void)api.capture_region_async(
         r.left, r.top, r.right - r.left, r.bottom - r.top, "", shapes,
@@ -254,8 +339,11 @@ void MainWindow::OnCaptureDecision(iris::OverlayWindow::Decision decision) {
           }
         });
   } catch (std::exception const& e) {
+    RestoreMainWindow();
     SetErrorUi(e.what());
   }
+  });
+  timer.Start();
 }
 
 // The color tool: one pixel from the engine, copied as "#RRGGBB".
@@ -280,7 +368,7 @@ void MainWindow::OnColorPick(POINT physical) {
               }
               auto const hex = winrt::to_hstring(value.hex);
               (void)CopyTextToClipboard(window->WindowHandle(), std::wstring(hex.c_str()));
-              window->SetStatus(L"已复制颜色 " + std::wstring(hex.c_str()));
+              iris::OverlayWindow::Toast(std::wstring(L"已复制颜色 ") + hex.c_str(), RECT{});
             });
           } catch (std::exception const& e) {
             auto message = std::string(e.what());
@@ -296,7 +384,9 @@ void MainWindow::OnColorPick(POINT physical) {
 
 // UI thread: the backend has written the PNG and reports the real bounds.
 void MainWindow::ShowCaptureResult(rivet_app::CaptureResult const& result, iris::Action action) {
+  capturing_ = false;
   if (!result.ok) {
+    RestoreMainWindow();
     SetErrorUi("capture failed: " + result.error);
     return;
   }
@@ -304,36 +394,99 @@ void MainWindow::ShowCaptureResult(rivet_app::CaptureResult const& result, iris:
   auto const path = std::filesystem::path(winrt::to_hstring(result.path).c_str());
   LastPathText().Text(winrt::to_hstring(result.path));
   auto const size = std::to_wstring(result.width) + L" × " + std::to_wstring(result.height);
-  switch (action) {
-    case iris::Action::Pin:
-      PinImage(path);
-      SetStatus(L"已贴图并保存（" + size + L"）");
-      return;
-    case iris::Action::SaveOnly:
-      SetStatus(L"已保存（" + size + L"）");
-      return;
-    case iris::Action::CopySave:
-      break;
+
+  if (action == iris::Action::Pin) {
+    RestoreMainWindow();
+    PinImage(path, pin_origin_, true);
+    SetStatus(L"已贴到屏幕（" + size + L"）");
+    return;
   }
+
+  // Copy and Save both keep a file in the history folder first; the user
+  // never loses a capture because a picker was cancelled.
   if (!iris::CopyPngToClipboard(WindowHandle(), path)) {
+    RestoreMainWindow();
     SetErrorUi("image saved, but copying to the clipboard failed");
     return;
   }
-  SetStatus(L"已复制到剪贴板并保存（" + size + L"）");
+  if (action == iris::Action::Copy) {
+    RestoreMainWindow();
+    SetStatus(L"已复制到剪贴板并保存（" + size + L"）");
+    iris::OverlayWindow::Toast(L"已复制到剪贴板", RECT{});
+    return;
+  }
+
+  // Save: ask where; cancelling keeps the clipboard copy and the history file.
+  SaveAsAsync(path, size);
+}
+
+// The picker must be awaited on the UI thread; cancelling keeps the
+// clipboard copy and the history file.
+winrt::fire_and_forget MainWindow::SaveAsAsync(std::filesystem::path source, std::wstring size) {
+  auto const weak = get_weak();
+  auto lifetime = get_strong();
+  bool saved = false;
+  std::wstring saved_to;
+  try {
+    winrt::Windows::Storage::Pickers::FileSavePicker picker;
+    picker.as<::IInitializeWithWindow>()->Initialize(WindowHandle());
+    picker.SuggestedStartLocation(winrt::Windows::Storage::Pickers::PickerLocationId::PicturesLibrary);
+    picker.DefaultFileExtension(L".png");
+    picker.FileTypeChoices().Insert(L"PNG", single_vector(winrt::hstring(L".png")));    picker.SuggestedFileName(L"Iris " + timestamp());
+    if (auto file = co_await picker.PickSaveFileAsync()) {
+      std::filesystem::copy_file(source, file.Path().c_str(), std::filesystem::copy_options::overwrite_existing);
+      saved = true;
+      saved_to = file.Path().c_str();
+    }
+  } catch (winrt::hresult_error const& e) {
+    if (auto window = weak.get(); window && !window->closed_) window->SetErrorUi(std::string("save failed: ") + winrt::to_string(e.message()));
+  } catch (std::exception const& e) {
+    if (auto window = weak.get(); window && !window->closed_) window->SetErrorUi(e.what());
+  }
+  // Back on the UI thread for the status line; the picker may have resumed
+  // us on a worker thread.
+  auto const shown = [weak, saved, saved_to = std::move(saved_to), size = std::move(size)] {
+    auto window = weak.get();
+    if (!window || window->closed_) return;
+    window->RestoreMainWindow();
+    if (saved) {
+      window->SetStatus(L"已保存到 " + saved_to + L"（" + size + L"）");
+    } else {
+      window->SetStatus(L"已复制到剪贴板，取消另存");
+    }
+  };
+  if (!DispatcherQueue().TryEnqueue(shown)) shown();
+}
+
+winrt::Windows::Foundation::Collections::IVector<winrt::hstring> MainWindow::single_vector(winrt::hstring value) {
+  return winrt::single_threaded_vector<winrt::hstring>({std::move(value)});
+}
+
+std::wstring MainWindow::timestamp() {
+  SYSTEMTIME now{};
+  ::GetLocalTime(&now);
+  wchar_t buffer[64]{};
+  std::swprintf(buffer, 64, L"%04d-%02d-%02d %02d-%02d-%02d", now.wYear, now.wMonth, now.wDay, now.wHour,
+                now.wMinute, now.wSecond);
+  return buffer;
 }
 
 // Pins a PNG near the cursor; the window owns itself until the user
 // closes it.
-void MainWindow::PinImage(std::filesystem::path png) {
+void MainWindow::PinImage(std::filesystem::path png, POINT origin, bool use_origin) {
   std::error_code ec;
   if (!std::filesystem::is_regular_file(png, ec)) {
     SetErrorUi("no image to pin: " + std::string(png.string()));
     return;
   }
-  POINT cursor{};
-  ::GetCursorPos(&cursor);
+  POINT at{};
+  if (use_origin) {
+    at = origin;
+  } else {
+    ::GetCursorPos(&at);
+  }
   auto pin = std::make_shared<iris::PinWindow>(
-      std::move(png), cursor, [this](iris::PinWindow* closed) {
+      std::move(png), at, [this](iris::PinWindow* closed) {
         pins_.erase(std::remove_if(pins_.begin(), pins_.end(),
                                    [closed](auto const& p) { return p.get() == closed; }),
                     pins_.end());
