@@ -4,7 +4,9 @@ name: native-hosts
 
 on:
   pull_request:
+    paths-ignore: ["README.md", "README.zh-CN.md", "site/family.css", "site/family.js", "site/site-kit.version"]
   push:
+    paths-ignore: ["README.md", "README.zh-CN.md", "site/family.css", "site/family.js", "site/site-kit.version"]
     branches: [main]
 
 permissions:
