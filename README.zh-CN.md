@@ -118,6 +118,8 @@ Windows 安装包没有发行商签名，首次运行 SmartScreen 可能提示�
 
 贴图窗口置顶显示截图，拖动移动，滚轮围绕光标缩放，`Ctrl + C` 复制，`Esc` 或右键菜单关闭。程序已在运行时再带 `--capture` 启动一次，会让现有实例弹出覆盖层，方便其他工具绑定热键；带 `--pin <png>` 启动可以把一张已有 PNG 贴到屏幕上。文件名和几何信息与 `iris capture --region` 截同一块矩形的结果一致。
 
+Iris 常驻在通知区。托盘菜单提供截图、重复上次区域（`Ctrl + Alt + Z`，不弹覆盖层，照常复制到剪贴板并保存）、显示窗口、打开截图文件夹和退出；关闭窗口只是隐藏到托盘，并提示一次。主窗口有「历史」页（最近截图的缩略图，右键复制、贴图、打开或删除，双击打开）和「设置」页（热键、开机自启、启动后隐藏到托盘、浅色/深色/跟随系统、遮罩深浅）。偏好保存在 `%LOCALAPPDATA%\Iris\settings.json`；再次启动 Iris 会打开窗口，而 `--capture` 和 `--pin` 不会。
+
 在 Windows 上用 [Rivet](https://github.com/turlamai-labs/rivet) 和 Visual Studio 2022（C++ 桌面工作负载、Windows App SDK）构建：
 
 ```
