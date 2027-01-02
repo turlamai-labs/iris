@@ -158,6 +158,17 @@ rectangle. Starting the app a second time with `--capture` opens the
 overlay in the running instance, so the hotkey can be bound by other tools;
 `--pin <png>` pins an existing PNG.
 
+Iris lives in the notification area. Its tray menu offers capture, repeat
+the last region (`Ctrl + Alt + Z`, without the overlay, copy to clipboard
+and all), show the window, open the capture folder and quit; closing the
+window hides it to the tray and says so once. The main window has a
+**History** tab with thumbnails of the latest captures (right-click to
+copy, pin, open or delete; double-click opens) and a **Settings** tab
+(hotkeys, start with Windows, start hidden in the tray, light/dark/system
+theme, scrim darkness). Preferences persist in
+`%LOCALAPPDATA%\Iris\settings.json`; launching Iris again opens the
+window, while `--capture` and `--pin` never raise it.
+
 Build it on Windows with [Rivet](https://github.com/turlamai-labs/rivet) and
 Visual Studio 2022 (C++ desktop workload, Windows App SDK):
 
